@@ -1,0 +1,28 @@
+name: KPL app tests
+
+# Unit tests + UI type-check/build. No library needed: the app falls back to its kpl.yaml template.
+# (The library's own "Library rules" merge gate lives in the kpl-budget-library repo.)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: App tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Backend unit tests
+        working-directory: app/backend
+        run: uv sync && uv run pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Frontend type-check and build
+        working-directory: app/frontend
+        run: npm ci && npm run build

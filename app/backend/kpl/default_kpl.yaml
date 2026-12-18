@@ -1,0 +1,57 @@
+# KPL - KiCad Part Library configuration
+# Every symbol in symbols/KPL_*.kicad_sym is an atomic part named by its IPN.
+library:
+  name: KPL
+  env_var: KPL_LIB_DIR
+  version: 0.1.0
+  ipn_digits: 5
+
+# prefix: IPN prefix; lib: symbol library + default footprint library; ref: reference designator
+# symbol: default KiCad stock symbol (lib:name) copied in for new parts of this category
+categories:
+  - {prefix: RES,  name: Resistors,          lib: KPL_Resistors,   ref: R, symbol: Device:R}
+  - {prefix: CAP,  name: Capacitors,         lib: KPL_Capacitors,  ref: C, symbol: Device:C}
+  - {prefix: IND,  name: Inductors,          lib: KPL_Inductors,   ref: L, symbol: Device:L}
+  - {prefix: FB,   name: Ferrite Beads,      lib: KPL_Inductors,   ref: FB, symbol: Device:FerriteBead}
+  - {prefix: DIO,  name: Diodes,             lib: KPL_Diodes,      ref: D, symbol: Device:D}
+  - {prefix: TVS,  name: TVS / ESD,          lib: KPL_Diodes,      ref: D, symbol: Device:D_TVS}
+  - {prefix: LED,  name: LEDs,               lib: KPL_LEDs,        ref: D, symbol: Device:LED}
+  - {prefix: BJT,  name: BJTs,               lib: KPL_Transistors, ref: Q}
+  - {prefix: FET,  name: MOSFETs,            lib: KPL_Transistors, ref: Q}
+  - {prefix: MCU,  name: Microcontrollers,   lib: KPL_ICs_MCU,     ref: U}
+  - {prefix: PWR,  name: Power ICs,          lib: KPL_ICs_Power,   ref: U}
+  - {prefix: IFC,  name: Interface ICs,      lib: KPL_ICs_Interface, ref: U}
+  - {prefix: LOG,  name: Logic ICs,          lib: KPL_ICs_Logic,   ref: U}
+  - {prefix: ANA,  name: Analog ICs,         lib: KPL_ICs_Analog,  ref: U}
+  - {prefix: MEM,  name: Memory ICs,         lib: KPL_ICs_Memory,  ref: U}
+  - {prefix: SEN,  name: Sensors,            lib: KPL_ICs_Sensor,  ref: U}
+  - {prefix: OSC,  name: Crystals & Oscillators, lib: KPL_Timing,  ref: Y, symbol: Device:Crystal}
+  - {prefix: CON,  name: Connectors,         lib: KPL_Connectors,  ref: J}
+  - {prefix: SW,   name: Switches,           lib: KPL_Switches,    ref: SW}
+  - {prefix: RLY,  name: Relays,             lib: KPL_Relays,      ref: K}
+  - {prefix: FUS,  name: Fuses & PTCs,       lib: KPL_Protection,  ref: F, symbol: Device:Fuse}
+  - {prefix: MOD,  name: Modules,            lib: KPL_Modules,     ref: U}
+  - {prefix: MEC,  name: Mechanical,         lib: KPL_Mechanical,  ref: H}
+  - {prefix: MSC,  name: Miscellaneous,      lib: KPL_Misc,        ref: U}
+
+# Libraries that hold generic (non-atomic) symbols: power rails, flags
+generic_libs:
+  - KPL_Power
+
+# Field order written to every part. required -> health error when missing
+fields:
+  - {name: IPN,          required: true}
+  - {name: MPN,          required: true}
+  - {name: Manufacturer, required: true}
+  - {name: Description,  required: true}
+  - {name: Datasheet,    required: true}
+  - {name: Package}
+  - {name: LCSC}
+  - {name: JLC_Type}
+  - {name: DigiKey_PN}
+  - {name: Mouser_PN}
+  - {name: Lifecycle}
+  - {name: RoHS}
+  - {name: Alt1_MPN}
+  - {name: Alt1_Manufacturer}
+  - {name: Source}

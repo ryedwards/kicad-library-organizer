@@ -1,0 +1,13 @@
+.cache/
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+app/frontend/dist/
+.pytest_cache/
+*-backups/
+*.kicad_prl
+fp-info-cache
+.env
+*.tsbuildinfo
+kpl.local.json
