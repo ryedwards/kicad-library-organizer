@@ -249,6 +249,8 @@ def _enrich_lcsc(f: dict, cat: str, footprint_size: str | None = None) -> str:
     fill = {"MPN": det.mpn, "Manufacturer": det.manufacturer, "Description": det.description,
             "Datasheet": det.datasheet, "Package": det.package, "JLC_Type": det.extra.get("jlc_type", ""),
             "Lifecycle": det.lifecycle, "RoHS": det.rohs}
+    from .specs import line
+    fill["Specs"] = line(det.params)
     for k, v in fill.items():
         if v and not (f.get(k) or "").strip() or (k == "Datasheet" and v and not str(f.get(k, "")).startswith("http")):
             f[k] = v

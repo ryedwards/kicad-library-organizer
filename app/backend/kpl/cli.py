@@ -319,6 +319,21 @@ def cmd_tidy_fields(a):
     print(f"\n{verb} {r['changed']} of {r['parts']} parts." + ("" if a.apply else "  Run with --apply to write."))
 
 
+def cmd_specs(a):
+    from . import specs
+    cats = None if a.all else tuple(c.upper() for c in (a.category or specs.DISCRETES))
+    rows = specs.plan(cats, a.ipn or None, overwrite=a.overwrite)
+    for r in rows:
+        if a.verbose or r["status"] in ("fill", "update", "no data", "no LCSC #"):
+            print(f"{r['ipn']:11} {r['status']:9} {r['value'] or r['current']}")
+    n = {k: sum(1 for r in rows if r["status"] == k) for k in ("fill", "update", "same", "kept", "no data", "no LCSC #")}
+    print("\n" + ", ".join(f"{v} {k}" for k, v in n.items() if v) + f" ({len(rows)} parts)")
+    if a.apply:
+        print(f"Wrote Specs on {specs.populate(rows)} parts.")
+    else:
+        print("Dry run. --apply to write" + ("" if a.overwrite else ", --overwrite to also replace existing Specs") + ".")
+
+
 def cmd_pick_passives(a):
     from . import autopick
     res = autopick.run_all(a.ipn or None, a.apply, a.merge_duplicates)
@@ -392,6 +407,14 @@ def main(argv=None):
     s.add_argument("--apply", action="store_true")
     s.add_argument("--force", action="store_true", help="also write ones whose pads no longer match the symbol")
     s.set_defaults(fn=cmd_regen_footprints)
+    s = sp.add_parser("specs", help="fill the Specs field (key ratings on one line) from LCSC's parameters")
+    s.add_argument("ipn", nargs="*", help="only these parts")
+    s.add_argument("--category", action="append", help="e.g. RES (repeatable; default: the discretes)")
+    s.add_argument("--all", action="store_true", help="every category, ICs included")
+    s.add_argument("--overwrite", action="store_true", help="replace Specs that are already filled in")
+    s.add_argument("--apply", action="store_true", help="write the changes (default: dry run)")
+    s.add_argument("-v", "--verbose", action="store_true")
+    s.set_defaults(fn=cmd_specs)
     s = sp.add_parser("tidy-fields", help="standardize part fields (supplier slots, aliases, order)")
     s.add_argument("--apply", action="store_true", help="write the changes (default: dry run)")
     s.add_argument("-v", "--verbose", action="store_true")

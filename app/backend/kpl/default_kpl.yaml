@@ -45,6 +45,7 @@ fields:
   - {name: Manufacturer, required: true}
   - {name: Description,  required: true}
   - {name: Datasheet,    required: true}
+  - {name: Specs}        # key ratings on one line, from the supplier (kpl specs)
   - {name: Package}
   - {name: LCSC}
   - {name: JLC_Type}

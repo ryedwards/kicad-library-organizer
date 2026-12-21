@@ -179,6 +179,11 @@ def find_passive(kind: str, value: float, package: str, prefer_basic: bool = Tru
     return out
 
 
+def _specs_line(params):
+    from .specs import line
+    return line(params)
+
+
 def passive_spec(kind: str, row: dict, package: str) -> dict:
     """Build a create() spec for a jlcsearch row using KPL template + stock IPC footprint."""
     from .suppliers.lcsc import LcscProvider
@@ -214,6 +219,7 @@ def passive_spec(kind: str, row: dict, package: str) -> dict:
         "Package": package, "LCSC": lcsc,
         "JLC_Type": "Basic" if row.get("is_basic") else ("Preferred" if row.get("is_preferred") else "Extended"),
         "Lifecycle": det.lifecycle if det else "", "RoHS": det.rohs if det else "",
+        "Specs": _specs_line(det.params) if det else "",
         "Value": value, **{k: v for k, v in extra.items() if v},
     }
     return {"category": kind, "fields": fields,

@@ -10,7 +10,7 @@ import { BrowserItem, KicadBrowser } from "../components/KicadBrowser";
 import { AreaBadges } from "./Parts";
 import { FindFill } from "../components/FindFill";
 
-const FIELD_ORDER = ["Value", "MPN", "Manufacturer", "Description", "Datasheet", "Package", "LCSC", "JLC_Type", "DigiKey_PN",
+const FIELD_ORDER = ["Value", "MPN", "Manufacturer", "Description", "Specs", "Datasheet", "Package", "LCSC", "JLC_Type", "DigiKey_PN",
   "Mouser_PN", "Lifecycle", "RoHS", "Alt1_MPN", "Alt1_Manufacturer", "Source", "ki_keywords"];
 const READONLY = new Set(["Reference", "Footprint", "IPN", "ki_fp_filters", "KPL_Ignore"]);
 

@@ -182,7 +182,8 @@ def _candidate(g: dict, fields: dict, groups: dict) -> dict:
     ]
     lc = srcs.get("lcsc")
     if lc:
-        want += [("LCSC", lc.pn, ""), ("JLC_Type", lc.extra.get("jlc_type", ""), "")]
+        from .specs import line
+        want += [("LCSC", lc.pn, ""), ("JLC_Type", lc.extra.get("jlc_type", ""), ""), ("Specs", line(lc.params), "")]
     for prov in ("digikey", "mouser"):
         if prov in srcs:
             want.append((SUPPLIER_FIELD[prov], srcs[prov].pn, ""))
