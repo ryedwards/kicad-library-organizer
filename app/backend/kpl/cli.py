@@ -85,8 +85,20 @@ def cmd_serve(a):
         return
     from . import server as srv
     s = uvicorn.Server(uvicorn.Config("kpl.server:app", host=host, port=port, log_level="warning"))
+    relaunch = {"on": False}
+
+    def do_relaunch():  # library switched: config.LIB_DIR is fixed per process, so run a fresh one here
+        relaunch["on"] = True
+        s.should_exit = True
+
     srv.set_shutdown_hook(lambda: setattr(s, "should_exit", True), mode="console")
+    srv.set_relaunch_hook(do_relaunch)
     s.run()
+    if relaunch["on"]:
+        import subprocess
+        print("Library switched - restarting KPL.")
+        sys.exit(subprocess.call([sys.executable, "-m", "kpl", "serve", "--host", host, "--port", str(port),
+                                  "--no-browser", "--no-build"]))
 
 
 def cmd_tray(a):

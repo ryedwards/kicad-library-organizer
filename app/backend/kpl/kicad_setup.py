@@ -146,15 +146,19 @@ def _write_table(cfg_dir: Path, key: str, libs: list[tuple[str, str]], kpl_only:
     doc.save(f)
 
 
-def connect(cfg_dir: Path | None = None, kpl_only: bool = False) -> dict:
+def connect(cfg_dir: Path | None = None, kpl_only: bool | None = False, lib_root: Path | None = None) -> dict:
+    """Point KiCad at a KPL library (default: the current one).  kpl_only=None keeps the stock libs as they are."""
     cfg_dir = Path(cfg_dir or config.kicad_config_dir())
     if not cfg_dir.exists():
         raise FileNotFoundError(f"KiCad config dir not found: {cfg_dir} (run KiCad once first)")
+    root = Path(lib_root or config.LIB_DIR).resolve()
     b = backup(cfg_dir)
-    _set_env(cfg_dir, str(config.LIB_DIR.resolve()).replace("\\", "/"))
-    want = kpl_libs()
+    _set_env(cfg_dir, str(root).replace("\\", "/"))
+    want = kpl_libs(root)
     for key in TABLES:
         _write_table(cfg_dir, key, want[key], kpl_only)
+    if lib_root is not None and root != config.LIB_DIR.resolve():
+        return {"backup": str(b)}  # status() judges against the running library, which is about to change
     return {"backup": str(b), **status(cfg_dir)}
 
 

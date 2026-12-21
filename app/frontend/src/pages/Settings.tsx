@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plug, Unplug, ShieldCheck, RotateCcw, AlertTriangle, CheckCircle2, XCircle, Library, X, Power } from "lucide-react";
+import { Plug, Unplug, ShieldCheck, RotateCcw, AlertTriangle, CheckCircle2, XCircle, Library, X, Power, ArrowRightLeft, GitBranch } from "lucide-react";
 import { api, Summary } from "../api";
 import { Page } from "../App";
 import { Badge, Button, Card, ErrorBox, Select, Spinner, SvgView } from "../components/ui";
 import { KicadBrowser } from "../components/KicadBrowser";
 import { urls } from "../api";
+import { LibraryDialog, useLibrary } from "../components/LibrarySwitcher";
 
 export default function SettingsPage() {
   const qc = useQueryClient();
@@ -29,6 +30,7 @@ export default function SettingsPage() {
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-2">
+        <LibraryCard />
         <Card title={<span className="flex items-center gap-2">KiCad connection {c.connected ? <Badge tone="emerald">connected</Badge> : <Badge tone="amber">not connected</Badge>} {c.kpl_only && <Badge tone="violet">KPL-only</Badge>}</span>}>
           <Row ok={c.env_ok} label="KPL_LIB_DIR path variable">{c.env_var ?? "not set"}</Row>
           {Object.entries(c.tables).map(([k, t]: any) => (
@@ -61,7 +63,6 @@ export default function SettingsPage() {
           <div className="mt-6 space-y-1 text-sm">
             <div className="font-medium">Environment</div>
             <Row ok={!!data.cli} label="kicad-cli (renders previews)">{data.cli ?? "not found - set KICAD_HOME"}</Row>
-            <Row ok label="Library directory">{data.lib_dir}</Row>
             <Row ok label="KiCad config versions found">{data.versions.join(", ")}</Row>
           </div>
         </Card>
@@ -179,6 +180,23 @@ function AppCard() {
         </div>
         <ErrorBox error={auto.error || quit.error} />
       </div>
+    </Card>
+  );
+}
+
+function LibraryCard() {
+  const { data } = useLibrary();
+  const [open, setOpen] = useState(false);
+  if (!data) return null;
+  const l = data.current;
+  return (
+    <Card title={<span className="flex items-center gap-2">Library {l.git && <GitBranch className="size-3.5 text-zinc-400" />}</span>} className="lg:col-span-2"
+      actions={<Button size="sm" variant="primary" icon={<ArrowRightLeft className="size-3.5" />} onClick={() => setOpen(true)}>Switch library…</Button>}>
+      <div className="text-sm font-medium">{l.name ?? "KPL"} <span className="font-normal text-zinc-500">· {l.parts} parts · {l.symbol_libs} symbol libs · {l.footprints} footprints</span></div>
+      <div className="font-mono text-xs text-zinc-500">{l.path}</div>
+      {data.locked_by && <div className="mt-2 text-xs text-amber-600">Pinned by the <code>{data.locked_by}</code> environment variable.</div>}
+      {!!data.recent.length && <div className="mt-2 text-xs text-zinc-500">Also used here: {data.recent.map((r) => r.path.split(/[\\/]/).pop()).join(", ")}</div>}
+      {open && <LibraryDialog onClose={() => setOpen(false)} />}
     </Card>
   );
 }

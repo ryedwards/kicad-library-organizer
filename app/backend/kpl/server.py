@@ -79,6 +79,99 @@ def app_autostart(body: dict = Body(...), x_kpl: str | None = Header(default=Non
     return app_info()
 
 
+# --------------------------------------------------------------------- which library
+_relaunch_hook = None
+
+
+def set_relaunch_hook(fn) -> None:
+    """Called by the launcher: stop this server and start a fresh process on the same port.
+    A fresh process is needed because the library path is read once at import (config.LIB_DIR)."""
+    global _relaunch_hook
+    _relaunch_hook = fn
+
+
+def _need_kpl_header(x_kpl: str | None) -> None:
+    # custom header -> browsers must preflight, so other web pages can't trigger this
+    if x_kpl != "1":
+        raise HTTPException(403, "missing X-KPL header")
+
+
+@app.get("/api/library")
+def library_current():
+    env = config.library_env_override()
+    return {"current": config.library_info(config.LIB_DIR),
+            "recent": [config.library_info(p) for p in config.recent_libraries()[1:]],
+            "locked_by": env, "can_relaunch": _relaunch_hook is not None}
+
+
+@app.post("/api/library/check")
+def library_check(body: dict = Body(...)):
+    return config.library_info(str(body.get("path", "")).strip().strip('"'))
+
+
+@app.post("/api/library/browse")
+def library_browse(x_kpl: str | None = Header(default=None)):
+    """Native folder picker on this machine (the browser can't hand over a folder path)."""
+    _need_kpl_header(x_kpl)
+    import threading
+    out: dict = {}
+
+    def pick():
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            out["path"] = filedialog.askdirectory(parent=root, title="Choose a KPL library folder",
+                                                  initialdir=str(config.LIB_DIR.parent), mustexist=True) or ""
+            root.destroy()
+        except Exception as e:  # noqa: BLE001 - no Tk on this Python, or no display
+            out["error"] = str(e)
+
+    t = threading.Thread(target=pick, daemon=True)  # Tk wants its own thread, not the event loop's
+    t.start()
+    t.join(600)
+    if "error" in out:
+        raise HTTPException(501, f"Folder picker unavailable ({out['error']}). Paste the path instead.")
+    return {"path": out.get("path", "")}
+
+
+@app.post("/api/library/switch")
+def library_switch(body: dict = Body(...), x_kpl: str | None = Header(default=None)):
+    _need_kpl_header(x_kpl)
+    env = config.library_env_override()
+    if env:
+        raise HTTPException(409, f"The {env} environment variable pins the library. Remove it to switch here.")
+    info = config.library_info(str(body.get("path", "")).strip().strip('"'))
+    if not info["valid"]:
+        _err(ValueError(info["problem"] or "Not a KPL library."))
+    if info["current"]:
+        return {"switched": False, "relaunching": False, "library": info, "kicad": None}
+    new = Path(info["path"])
+    # KiCad follows only if it was pointed at KPL already; KPL-only mode stays as it was
+    kicad = None
+    if body.get("kicad", True):
+        try:
+            st = kicad_setup.status()
+            if st["env_var"]:
+                kicad = {**kicad_setup.connect(kpl_only=None, lib_root=new), "running": st["kicad_running"]}
+        except Exception as e:  # noqa: BLE001 - the switch itself still counts
+            kicad = {"error": str(e)}
+    config.set_library(new)
+    relaunching = _relaunch_hook is not None
+    if relaunching:
+        import threading
+        threading.Timer(0.5, _relaunch_hook).start()
+    return {"switched": True, "relaunching": relaunching, "library": info, "kicad": kicad}
+
+
+@app.post("/api/library/forget")
+def library_forget(body: dict = Body(...)):
+    config.forget_library(body["path"])
+    return library_current()
+
+
 @app.get("/api/summary")
 def summary():
     lib = get_library()

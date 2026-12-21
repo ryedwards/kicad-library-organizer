@@ -1,0 +1,159 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, FolderOpen, GitBranch, Library, X, XCircle, ArrowRightLeft, Loader2 } from "lucide-react";
+import { api } from "../api";
+import { Badge, Button, ErrorBox, Input, cx } from "./ui";
+
+export type LibInfo = {
+  path: string; exists: boolean; valid: boolean; name: string | null; parts: number; symbol_libs: number;
+  footprints: number; has_config: boolean; git: boolean; current: boolean; problem: string | null;
+};
+export type LibState = { current: LibInfo; recent: LibInfo[]; locked_by: string | null; can_relaunch: boolean };
+type SwitchResult = { switched: boolean; relaunching: boolean; library: LibInfo; kicad: null | { backup?: string; running?: boolean; error?: string } };
+
+export const useLibrary = () => useQuery({ queryKey: ["library"], queryFn: () => api.get<LibState>("/api/library") });
+
+/** POST with the X-KPL header (the server refuses state-changing app calls from other web pages without it). */
+async function kplPost<T>(url: string, body?: unknown): Promise<T> {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-KPL": "1" }, body: JSON.stringify(body ?? {}) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText);
+  return r.json();
+}
+
+const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+
+function LibLine({ l }: { l: LibInfo }) {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-2 text-sm font-medium">
+        <span className="truncate">{l.name ? `${l.name} · ${folderName(l.path)}` : folderName(l.path)}</span>
+        {l.git && <GitBranch className="size-3.5 shrink-0 text-zinc-400" />}
+      </div>
+      <div className="truncate text-xs text-zinc-500" title={l.path}>{l.path}</div>
+      <div className="text-xs text-zinc-500">
+        {l.valid ? `${l.parts} parts · ${l.symbol_libs} symbol libs · ${l.footprints} footprints` : <span className="text-red-500">{l.problem}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Pick another library folder; the server saves it, re-points KiCad and relaunches itself, then the page reloads. */
+export function LibraryDialog({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient();
+  const { data } = useLibrary();
+  const [path, setPath] = useState("");
+  const [check, setCheck] = useState<LibInfo | null>(null);
+  const [waiting, setWaiting] = useState<SwitchResult | null>(null);
+
+  // check the typed path as you go
+  useEffect(() => {
+    if (!path.trim()) { setCheck(null); return; }
+    const t = setTimeout(() => api.post<LibInfo>("/api/library/check", { path }).then(setCheck).catch(() => setCheck(null)), 300);
+    return () => clearTimeout(t);
+  }, [path]);
+
+  const browse = useMutation({ mutationFn: () => kplPost<{ path: string }>("/api/library/browse"), onSuccess: (r) => r.path && setPath(r.path) });
+  const forget = useMutation({ mutationFn: (p: string) => api.post("/api/library/forget", { path: p }), onSuccess: () => qc.invalidateQueries({ queryKey: ["library"] }) });
+  const sw = useMutation({
+    mutationFn: (p: string) => kplPost<SwitchResult>("/api/library/switch", { path: p }),
+    onSuccess: (r) => { if (r.switched) setWaiting(r); else onClose(); },
+  });
+
+  // after a relaunch, wait for the new server to answer with the new library, then reload everything
+  useEffect(() => {
+    if (!waiting?.relaunching) return;
+    const want = waiting.library.path.toLowerCase();
+    let stop = false;
+    const tick = async () => {
+      try {
+        const r = await fetch("/api/ping").then((x) => x.json());
+        if (String(r.lib_dir).toLowerCase().replace(/[\\/]+$/, "") === want.replace(/[\\/]+$/, "")) { window.location.reload(); return; }
+      } catch { /* server restarting */ }
+      if (!stop) setTimeout(tick, 700);
+    };
+    const t = setTimeout(tick, 1200);
+    return () => { stop = true; clearTimeout(t); };
+  }, [waiting]);
+
+  const locked = data?.locked_by;
+  return (
+    <div data-kpl-modal className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" onMouseDown={() => !waiting && onClose()}>
+      <div className="w-full max-w-xl overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+        onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && !waiting && onClose()}>
+        <div className="flex items-center gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+          <Library className="size-5 text-emerald-600" />
+          <div className="flex-1 font-semibold">Switch library</div>
+          {!waiting && <button onClick={onClose} className="rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"><X className="size-4" /></button>}
+        </div>
+
+        {waiting ? (
+          <div className="space-y-3 p-5 text-sm">
+            <div className="flex items-center gap-2 font-medium">
+              {waiting.relaunching ? <Loader2 className="size-4 animate-spin text-emerald-600" /> : <CheckCircle2 className="size-4 text-emerald-500" />}
+              {waiting.relaunching ? `Restarting KPL on ${folderName(waiting.library.path)}…` : `Saved. Restart KPL to open ${folderName(waiting.library.path)}.`}
+            </div>
+            {waiting.kicad?.error && <div className="text-red-500">KiCad wasn't updated: {waiting.kicad.error}. Use Connect KPL on the Settings page.</div>}
+            {waiting.kicad && !waiting.kicad.error && (
+              <div className="text-zinc-500">KiCad now points at this library (backup saved).{waiting.kicad.running && " KiCad is running: restart it to pick up the change."}</div>
+            )}
+            {!waiting.kicad && <div className="text-zinc-500">KiCad isn't connected to KPL, so it wasn't changed.</div>}
+          </div>
+        ) : (
+          <div className="space-y-4 p-4">
+            {data && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-900 dark:bg-emerald-950/20">
+                <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Current</div>
+                <LibLine l={data.current} />
+              </div>
+            )}
+            {locked && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
+                The <code>{locked}</code> environment variable pins the library, so it can't be switched here. Remove the variable and restart KPL.
+              </div>
+            )}
+            {!!data?.recent.length && (
+              <div>
+                <div className="mb-1 text-xs font-medium text-zinc-500">Recent</div>
+                <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+                  {data.recent.map((l) => (
+                    <div key={l.path} className="flex items-center gap-3 p-2.5">
+                      <div className="min-w-0 flex-1"><LibLine l={l} /></div>
+                      <Button size="sm" variant="primary" icon={<ArrowRightLeft className="size-3.5" />} disabled={!l.valid || !!locked}
+                        loading={sw.isPending && sw.variables === l.path} onClick={() => sw.mutate(l.path)}>Open</Button>
+                      <button title="Remove from list" onClick={() => forget.mutate(l.path)} className="rounded p-1 text-zinc-400 hover:text-red-500"><X className="size-3.5" /></button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div>
+              <div className="mb-1 text-xs font-medium text-zinc-500">Another folder</div>
+              <div className="flex gap-2">
+                <Input className="flex-1" placeholder="C:\path\to\my-library" value={path} onChange={(e) => setPath(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && check?.valid && !check.current && !locked && sw.mutate(check.path)} autoFocus />
+                <Button icon={<FolderOpen className="size-4" />} loading={browse.isPending} onClick={() => browse.mutate()}>Browse…</Button>
+              </div>
+              {check && (
+                <div className={cx("mt-2 flex items-start gap-2 rounded-lg border p-2.5", check.valid ? "border-zinc-200 dark:border-zinc-800" : "border-red-200 dark:border-red-900")}>
+                  {check.valid ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-500" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-red-500" />}
+                  <div className="min-w-0 flex-1"><LibLine l={check} />
+                    {check.valid && !check.has_config && <div className="mt-1"><Badge tone="amber">no kpl.yaml: default categories will be used</Badge></div>}
+                  </div>
+                  {check.valid && (check.current ? <Badge tone="emerald">current</Badge> :
+                    <Button size="sm" variant="primary" icon={<ArrowRightLeft className="size-3.5" />} disabled={!!locked}
+                      loading={sw.isPending && sw.variables === check.path} onClick={() => sw.mutate(check.path)}>Open</Button>)}
+                </div>
+              )}
+            </div>
+            <ErrorBox error={sw.error || browse.error || forget.error} />
+            <p className="text-xs text-zinc-500">
+              A library is a folder (usually a git clone) with <code>symbols/</code>, <code>footprints/</code> and <code>3dmodels/</code>.
+              Switching restarts KPL on the new library. If KiCad is connected to KPL, it's re-pointed too (backup saved first), so restart KiCad afterwards.
+              The choice is saved for this computer only.
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

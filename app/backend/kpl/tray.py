@@ -88,6 +88,7 @@ def _protos():
     kernel32.GetModuleHandleW.restype = w.HMODULE
     kernel32.CreateMutexW.restype = w.HANDLE
     kernel32.CreateMutexW.argtypes = [w.LPVOID, w.BOOL, w.LPCWSTR]
+    kernel32.CloseHandle.argtypes = [w.HANDLE]
 
 
 class TrayIcon:
@@ -262,7 +263,7 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
     except Exception as e:  # noqa: BLE001
         print(f"UI build failed: {e}")
 
-    state = {"server": None, "restart": False, "quit": False}
+    state = {"server": None, "restart": False, "quit": False, "relaunch": False}
 
     def stop_server():
         if state["server"]:
@@ -271,6 +272,10 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
     def quit_app():
         state["quit"] = True
         stop_server()
+
+    def relaunch():  # library switched: config.LIB_DIR is fixed per process, so start a fresh one
+        state["relaunch"] = True
+        quit_app()
 
     def on_command(cmd: int):
         if cmd == 1:
@@ -307,6 +312,7 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
     tray = TrayIcon(config.REPO_ROOT / "app" / "kpl.ico", f"{APP}\n{url}", menu, on_command, lambda: webbrowser.open(url))
     tray.start()
     srv.set_shutdown_hook(quit_app)  # "Quit" from the web UI / `kpl stop`
+    srv.set_relaunch_hook(relaunch)  # library switched from the web UI
     first = True
     while not state["quit"]:
         state["restart"] = False
@@ -324,4 +330,9 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
             break
         tray.notify(APP, "Server restarted.")
     tray.stop()
-    del mutex
+    kernel32.CloseHandle(mutex)  # let the new instance take it
+    if state["relaunch"]:
+        print("Library switched - relaunching KPL.")
+        subprocess.Popen([str(pythonw()), "-m", "kpl", "tray", "--port", str(port), "--quiet"],
+                         cwd=str(Path(__file__).resolve().parents[1]), close_fds=True,
+                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))

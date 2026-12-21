@@ -30,19 +30,96 @@ def _find_library() -> Path:
     return REPO_ROOT.parent / DEFAULT_LIBRARY
 
 
-def set_library(path: str | Path) -> Path:
-    """Remember the library location for this machine (takes effect on restart)."""
+MAX_RECENT = 8
+
+
+def _local() -> dict:
     import json
-    p = Path(path).expanduser().resolve()
-    d = {}
     if LOCAL_SETTINGS.exists():
         try:
             d = json.loads(LOCAL_SETTINGS.read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else {}
         except ValueError:
-            d = {}
+            pass
+    return {}
+
+
+def library_env_override() -> str | None:
+    """The env var that pins the library, if any (then kpl.local.json is ignored)."""
+    for k in ("KPL_LIBRARY", "KPL_LIB_DIR_OVERRIDE"):
+        if os.environ.get(k):
+            return k
+    return None
+
+
+def set_library(path: str | Path) -> Path:
+    """Remember the library location for this machine (takes effect on restart).
+    The previous one moves to the recent list so switching back is one click."""
+    import json
+    p = Path(path).expanduser().resolve()
+    d = _local()
+    recent = [str(p), d.get("library") or "", str(LIB_DIR), *d.get("recent_libraries", [])]
+    seen: list[str] = []
+    for r in recent:
+        if r and str(Path(r).resolve()) not in seen:
+            seen.append(str(Path(r).resolve()))
     d["library"] = str(p)
+    d["recent_libraries"] = seen[:MAX_RECENT]
     LOCAL_SETTINGS.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
     return p
+
+
+def recent_libraries() -> list[str]:
+    """Libraries used on this machine, current first."""
+    out: list[str] = []
+    for r in [str(LIB_DIR), *_local().get("recent_libraries", [])]:
+        if r and Path(r).resolve() not in [Path(s).resolve() for s in out]:
+            out.append(r)
+    return out[:MAX_RECENT]
+
+
+def forget_library(path: str | Path) -> None:
+    import json
+    d = _local()
+    tgt = Path(path).expanduser().resolve()
+    d["recent_libraries"] = [r for r in d.get("recent_libraries", []) if Path(r).resolve() != tgt]
+    LOCAL_SETTINGS.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
+
+
+def library_info(path: str | Path) -> dict:
+    """What's in a folder, judged without loading it: is it a KPL library, its name, rough size."""
+    import re
+    p = Path(path).expanduser()
+    info = {"path": str(p), "exists": p.is_dir(), "valid": False, "name": None, "parts": 0,
+            "symbol_libs": 0, "footprints": 0, "has_config": False, "git": False, "current": False,
+            "problem": None}
+    if not p.is_dir():
+        info["problem"] = "Folder not found."
+        return info
+    p = p.resolve()
+    info["path"] = str(p)
+    info["current"] = p == LIB_DIR.resolve() if LIB_DIR.exists() else False
+    info["git"] = (p / ".git").exists()
+    if not (p / "symbols").is_dir():
+        info["problem"] = "No symbols/ folder here, so this isn't a KPL library."
+        return info
+    info["valid"] = True
+    yml = p / "kpl.yaml"
+    info["has_config"] = yml.exists()
+    if yml.exists():
+        try:
+            info["name"] = ((yaml.safe_load(yml.read_text(encoding="utf-8")) or {}).get("library") or {}).get("name")
+        except Exception:  # noqa: BLE001 - a broken kpl.yaml still counts as a library
+            pass
+    top = re.compile(r'^\t\(symbol "', re.M)
+    for f in (p / "symbols").glob("*.kicad_sym"):
+        info["symbol_libs"] += 1
+        try:
+            info["parts"] += len(top.findall(f.read_text(encoding="utf-8")))
+        except OSError:
+            pass
+    info["footprints"] = sum(1 for _ in (p / "footprints").glob("*.pretty/*.kicad_mod"))
+    return info
 
 
 LIB_DIR = _find_library()
@@ -133,9 +210,15 @@ def stock_env() -> dict[str, str]:
 @lru_cache
 def load_config() -> dict:
     # a library without its own kpl.yaml (or none at all, e.g. the app's unit tests) uses the template
+    # sections a library's kpl.yaml leaves out also come from the template
+    with open(Path(__file__).with_name("default_kpl.yaml"), encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
     path = LIB_DIR / "kpl.yaml"
-    with open(path if path.exists() else Path(__file__).with_name("default_kpl.yaml"), encoding="utf-8") as f:
-        return yaml.safe_load(f)
+    if path.exists():
+        own = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for k, v in own.items():
+            cfg[k] = {**cfg[k], **v} if isinstance(v, dict) and isinstance(cfg.get(k), dict) else v
+    return cfg
 
 
 def categories() -> list[dict]:

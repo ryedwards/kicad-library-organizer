@@ -1,8 +1,10 @@
 import { NavLink, Route, Routes } from "react-router-dom";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  LayoutDashboard, Cpu, PlusCircle, Inbox, FolderKanban, Blocks, GitBranch, Settings, Sun, Moon, Monitor, Sigma, GitMerge,
+  LayoutDashboard, Cpu, PlusCircle, Inbox, FolderKanban, Blocks, GitBranch, Settings, Sun, Moon, Monitor, Sigma, GitMerge, ChevronsUpDown,
 } from "lucide-react";
+import { LibraryDialog } from "./components/LibrarySwitcher";
 import { api, Summary } from "./api";
 import { useTheme } from "./theme";
 import { cx } from "./components/ui";
@@ -55,16 +57,20 @@ export default function App() {
   const dups = Math.round((s?.health.issue_counts.duplicate ?? 0) / 2);
   const { data: g } = useQuery({ queryKey: ["git"], queryFn: () => api.get<any>("/api/git/status"), refetchInterval: 15000 });
   const changes = g?.files?.length ?? 0;
+  const [switching, setSwitching] = useState(false);
   return (
     <div className="flex h-full">
       <aside className="flex w-56 shrink-0 flex-col border-r border-zinc-200 bg-zinc-100/60 dark:border-zinc-800 dark:bg-zinc-900/60">
-        <div className="flex items-center gap-2.5 px-4 py-4">
-          <div className="grid size-8 place-items-center rounded-lg bg-emerald-600 font-bold text-white shadow">K</div>
-          <div className="leading-tight">
-            <div className="font-semibold">{s?.library.name ?? "KPL"} Library</div>
-            <div className="text-[11px] text-zinc-500">{s ? `${s.health.parts} parts · v${s.library.version}` : "…"}</div>
+        <button onClick={() => setSwitching(true)} title={s ? `${s.lib_dir}\nClick to switch library` : "Switch library"}
+          className="group mx-2 my-2 flex items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60">
+          <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-emerald-600 font-bold text-white shadow">K</div>
+          <div className="min-w-0 flex-1 leading-tight">
+            <div className="truncate font-semibold">{s?.library.name ?? "KPL"} Library</div>
+            <div className="truncate text-[11px] text-zinc-500">{s ? `${s.lib_dir.split(/[\\/]/).filter(Boolean).pop()} · ${s.health.parts} parts` : "…"}</div>
           </div>
-        </div>
+          <ChevronsUpDown className="size-4 shrink-0 text-zinc-400 group-hover:text-zinc-600 dark:group-hover:text-zinc-300" />
+        </button>
+        {switching && <LibraryDialog onClose={() => setSwitching(false)} />}
         <nav className="flex-1 space-y-0.5 px-2">
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end}
