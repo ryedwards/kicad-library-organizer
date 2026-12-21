@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Save, Trash2, RefreshCw, ExternalLink, Box, Wand2, Search, Plus, X, ChevronLeft, ChevronRight, Library } from "lucide-react";
-import { api, enc, Part, SupplierPart, urls } from "../api";
+import { ArrowLeft, Save, Trash2, RefreshCw, ExternalLink, Box, Wand2, Search, Plus, X, ChevronLeft, ChevronRight, Library, Upload } from "lucide-react";
+import { api, ApiError, enc, Part, SupplierPart, urls } from "../api";
 import { Page } from "../App";
 import { Badge, Button, Card, ErrorBox, Input, SevIcon, Spinner, SvgView, Tabs, cx } from "../components/ui";
 import { StepViewer } from "../components/StepViewer";
@@ -61,7 +61,9 @@ function PartDetailView({ ipn }: { ipn: string }) {
     mutationFn: () => api.del(`/api/parts/${enc(ipn)}`),
     onSuccess: () => { refresh(); nav("/parts"); },
   });
-  const fix3d = useMutation({ mutationFn: () => api.post(`/api/parts/${enc(ipn)}/model`, { source: "lcsc" }), onSuccess: refresh });
+  const fix3d = useMutation({ mutationFn: (force: boolean = false) => api.post(`/api/parts/${enc(ipn)}/model`, { source: "lcsc", force }), onSuccess: refresh });
+  // 409: LCSC's pads don't line up with ours, but the model can still be attached and checked in the 3D view
+  const canForce3d = fix3d.error instanceof ApiError && fix3d.error.status === 409;
   const [symOpen, setSymOpen] = useState(false);
   const symSug = useQuery({ queryKey: ["symsug", ipn], enabled: symOpen, queryFn: () => api.get<BrowserItem[]>(`/api/parts/${enc(ipn)}/suggest/symbols`) });
   const setSym = useMutation({
@@ -146,11 +148,15 @@ function PartDetailView({ ipn }: { ipn: string }) {
               <img src={urls.footprint3d(p.footprint_ref, view3d, p.models.map((m) => m.offset.join() + m.rotate.join()).join())} className="mx-auto h-72 object-contain" alt="3D render" />
           ) : (
             <MissingBox text="No 3D model">
-              {p.fields.LCSC && <Button size="sm" icon={<Wand2 className="size-3.5" />} loading={fix3d.isPending} onClick={() => fix3d.mutate()}>Fetch from LCSC</Button>}
+              <div className="flex flex-wrap justify-center gap-2">
+                {p.fields.LCSC && <Button size="sm" icon={<Wand2 className="size-3.5" />} loading={fix3d.isPending && !fix3d.variables} onClick={() => fix3d.mutate(false)}>Fetch from LCSC</Button>}
+                {p.footprint && <UploadModel ipn={p.ipn} onDone={refresh} />}
+              </div>
               <ErrorBox error={fix3d.error} />
+              {canForce3d && <Button size="sm" loading={fix3d.isPending && fix3d.variables} onClick={() => fix3d.mutate(true)}>Attach LCSC's model anyway</Button>}
             </MissingBox>
           )}
-          {p.models.length > 0 && <ModelAdjust p={p} onDone={refresh} />}
+          {p.models.length > 0 && <ModelAdjust key={p.models[0].path} p={p} onDone={refresh} />}
         </Card>
       </div>
 
@@ -522,23 +528,94 @@ function FootprintPicker({ ipn, onDone, compact }: { ipn: string; onDone: () => 
   );
 }
 
+/** Attach a 3D model file, e.g. the manufacturer's STEP. It starts centered on the pads; adjust placement fine-tunes it. */
+function UploadModel({ ipn, onDone, link }: { ipn: string; onDone: () => void; link?: boolean }) {
+  const [note, setNote] = useState("");
+  const up = useMutation({
+    mutationFn: async (f: File) => {
+      const r = await fetch(`/api/parts/${enc(ipn)}/model/upload?filename=${enc(f.name)}`, { method: "POST", body: f });
+      if (!r.ok) throw new ApiError(r.status, (await r.json().catch(() => ({}))).detail ?? r.statusText);
+      return r.json();
+    },
+    onSuccess: (d: any) => { setNote(d.model_note ?? ""); onDone(); },
+  });
+  const pick = () => {
+    const i = document.createElement("input");
+    i.type = "file";
+    i.accept = ".step,.stp,.wrl";
+    i.onchange = () => i.files?.[0] && up.mutate(i.files[0]);
+    i.click();
+  };
+  return (
+    <>
+      {link ? <button className="text-emerald-600 hover:underline" disabled={up.isPending} onClick={pick}>{up.isPending ? "uploading…" : "replace…"}</button>
+        : <Button size="sm" icon={<Upload className="size-3.5" />} loading={up.isPending} onClick={pick}>Upload STEP file…</Button>}
+      {up.error && <ErrorBox error={up.error} />}
+      {note && !link && <span className="text-xs text-zinc-500">{note}</span>}
+    </>
+  );
+}
+
 function ModelAdjust({ p, onDone }: { p: Part; onDone: () => void }) {
   const m = p.models[0];
   const [open, setOpen] = useState(false);
   const [off, setOff] = useState(m.offset.map(String));
   const [rot, setRot] = useState(m.rotate.map(String));
+  const [step, setStep] = useState("0.5");
+  useEffect(() => { setOff(m.offset.map(String)); setRot(m.rotate.map(String)); }, [m.offset.join(), m.rotate.join()]);
   const save = useMutation({
-    mutationFn: () => api.post(`/api/parts/${enc(p.ipn)}/model`, { source: "adjust", offset: off.map(Number), rotate: rot.map(Number) }),
+    mutationFn: (v?: { offset: number[]; rotate: number[] }) => api.post(`/api/parts/${enc(p.ipn)}/model`,
+      { source: "adjust", ...(v ?? { offset: off.map(Number), rotate: rot.map(Number) }) }),
     onSuccess: () => { onDone(); },
   });
+  const r4 = (v: number) => Math.round(v * 10000) / 10000;
+  /** move along an axis (0 x, 1 y, 2 z) or turn about z, and apply right away */
+  const nudge = (axis: number, dir: 1 | -1) => {
+    const o = off.map(Number), r = rot.map(Number);
+    o[axis] = r4(o[axis] + dir * Number(step));
+    save.mutate({ offset: o, rotate: r });
+  };
+  const turn = (deg: number) => {
+    const r = rot.map(Number);
+    r[2] = ((r[2] + deg) % 360 + 360) % 360;
+    save.mutate({ offset: off.map(Number), rotate: r });
+  };
+  const NB = ({ label, title, onClick }: { label: string; title: string; onClick: () => void }) => (
+    <button title={title} disabled={save.isPending} onClick={onClick}
+      className="h-7 min-w-7 rounded border border-zinc-300 px-1.5 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800">{label}</button>
+  );
+  const remove = useMutation({ mutationFn: () => api.post(`/api/parts/${enc(p.ipn)}/model`, { source: "remove" }), onSuccess: onDone });
   return (
     <div className="mt-2 text-xs">
-      <div className="flex items-center justify-between text-zinc-500">
-        <span className="truncate font-mono" title={m.path}>{m.file}</span>
-        <button className="text-emerald-600 hover:underline" onClick={() => setOpen(!open)}>{open ? "close" : "adjust placement"}</button>
+      <div className="flex items-center justify-between gap-2 text-zinc-500">
+        <span className="min-w-0 truncate font-mono" title={m.path}>{m.file}</span>
+        <span className="flex shrink-0 items-center gap-3">
+          <button className="text-emerald-600 hover:underline" onClick={() => setOpen(!open)}>{open ? "close" : "adjust placement"}</button>
+          <UploadModel ipn={p.ipn} onDone={onDone} link />
+          <button className="text-zinc-500 hover:text-red-500 hover:underline" disabled={remove.isPending}
+            onClick={() => confirm(`Remove the 3D model from ${p.footprint_ref}? The model file stays in the library.`) && remove.mutate()}>remove</button>
+        </span>
       </div>
+      <ErrorBox error={remove.error} />
       {open && (
         <div className="mt-2 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="w-12 text-zinc-500">move</span>
+            <NB label="←" title="Left (−X)" onClick={() => nudge(0, -1)} />
+            <NB label="→" title="Right (+X)" onClick={() => nudge(0, 1)} />
+            <NB label="↑" title="Up in top view (+Y)" onClick={() => nudge(1, 1)} />
+            <NB label="↓" title="Down in top view (−Y)" onClick={() => nudge(1, -1)} />
+            <NB label="Z+" title="Raise" onClick={() => nudge(2, 1)} />
+            <NB label="Z−" title="Lower" onClick={() => nudge(2, -1)} />
+            <select value={step} onChange={(e) => setStep(e.target.value)} title="Step"
+              className="h-7 rounded border border-zinc-300 bg-transparent px-1 dark:border-zinc-700">
+              {["0.05", "0.1", "0.5", "1", "1.27", "2.54"].map((v) => <option key={v} value={v}>{v} mm</option>)}
+            </select>
+            <span className="ml-2 text-zinc-500">turn</span>
+            <NB label="⟲ 90°" title="Rotate counter-clockwise" onClick={() => turn(90)} />
+            <NB label="⟳ 90°" title="Rotate clockwise" onClick={() => turn(-90)} />
+            {save.isPending && <span className="text-zinc-400">re-rendering…</span>}
+          </div>
           {(["offset", "rotate"] as const).map((kind) => (
             <div key={kind} className="flex items-center gap-1">
               <span className="w-12 text-zinc-500">{kind}</span>
@@ -549,7 +626,7 @@ function ModelAdjust({ p, onDone }: { p: Part; onDone: () => void }) {
               ))}
             </div>
           ))}
-          <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Apply & re-render</Button>
+          <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>Apply typed values</Button>
           <ErrorBox error={save.error} />
         </div>
       )}

@@ -82,7 +82,7 @@ FIX: dict[str, dict[str, str]] = {
     "courtyard_small": {"hint": "The courtyard is smaller than the pads (usually the body outline drawn on F.CrtYd), "
                                 "so DRC misses overlaps. KPL can redraw it around pads + body.", "action": "courtyard"},
     "no_fab": {"hint": "Footprint has no F.Fab outline. Cosmetic; add one in the footprint editor if you want assembly drawings."},
-    "no_3d": {"hint": "Attach a STEP model (LCSC import fetches one) or switch to a KiCad standard footprint, which ships with one."},
+    "no_3d": {"hint": "Fetch LCSC's model, upload the manufacturer's STEP file, or switch to a KiCad footprint that comes with one."},
     "3d_missing_file": {"hint": "The footprint names a 3D file that isn't there. Re-fetch it or point the footprint at the right file."},
     "3d_external": {"hint": "The 3D model lives outside KPL, so it won't travel with the repo. Copy it into the library's 3dmodels folder."},
     "missing_mpn": {"hint": "Click Find & fill: KPL looks the part up by its LCSC / DigiKey / Mouser number or Value.", "action": "fill"},

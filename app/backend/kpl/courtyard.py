@@ -119,6 +119,12 @@ def courtyard_bbox(root: Node):
                   for p in _graphic_points(g)])
 
 
+def fab_bbox(root: Node):
+    """The F.Fab drawing alone: on KiCad and vendor footprints, the component body's outline."""
+    return _bbox([p for g in root.children() if g.name in GRAPHICS and _layer(g).endswith("Fab")
+                  for p in _graphic_points(g)])
+
+
 def body_bbox(root: Node):
     """Body outline: Fab and silkscreen together (converted footprints often draw only part of one)."""
     gs = [g for g in root.children() if g.name in GRAPHICS]

@@ -7,6 +7,7 @@ standard packages.  We copy what we need into KPL and rewrite 3D paths.
 from __future__ import annotations
 
 import math
+from collections import Counter
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -195,45 +196,109 @@ def pad_layout(mod_text: str) -> dict[str, tuple[float, float, float, float]]:
     return out
 
 
+def pad_list(mod_text: str) -> list[tuple[str, float, float, float, float]]:
+    """Every numbered pad as (number, x, y, w, h). Unlike pad_layout, repeated numbers (two "SH" shield
+    tabs, several "MP" mounting pads) are all kept."""
+    out = []
+    for p in footprint_info(Doc(mod_text).top).pads:
+        if p.number:
+            w, h = (p.h, p.w) if round(p.angle) % 180 == 90 else (p.w, p.h)
+            out.append((p.number, p.x, p.y, w, h))
+    return out
+
+
+def _fmt_names(names: list[str], n: int = 4) -> str:
+    return ", ".join(names[:n]) + (f" +{len(names) - n} more" if len(names) > n else "")
+
+
 def compare_layouts(a: str, b: str) -> dict:
-    """Compare two footprints' land patterns (by pad number).  Tries 0/90/180/270
-    rotation of b.  Returns {match, max_pos_err, max_size_err, rotation}."""
-    pa, pb = pad_layout(a), pad_layout(b)
-    common = set(pa) & set(pb)
-    if not common or set(pa) != set(pb):
-        return {"match": False, "reason": f"pad sets differ ({len(pa)} vs {len(pb)})",
-                "max_pos_err": None, "max_size_err": None, "rotation": None}
+    """Compare two footprints' land patterns; b is moved onto a (0/90/180/270 degrees).
 
-    def centroid(d):
-        xs = [v[0] for v in d.values()]
-        ys = [v[1] for v in d.values()]
-        return sum(xs) / len(xs), sum(ys) / len(ys)
+    Pads whose number is unique in both footprints anchor the alignment. The rest (repeated or
+    differently named pads, e.g. KiCad's two "SH" tabs vs LCSC's "SH1"/"SH2") are paired by position.
 
-    ca, cb = centroid(pa), centroid(pb)
-    best = None
-    for rot in (0, 90, 180, 270):
-        perr = serr = 0.0
-        for k in common:
-            ax, ay = pa[k][0] - ca[0], pa[k][1] - ca[1]
-            bx, by = pb[k][0] - cb[0], pb[k][1] - cb[1]
-            w, h = pb[k][2], pb[k][3]
-            for _ in range(rot // 90):
-                bx, by = -by, bx
-                w, h = h, w
-            perr = max(perr, abs(ax - bx), abs(ay - by))
-            serr = max(serr, abs(pa[k][2] - w), abs(pa[k][3] - h))
-        if best is None or perr < best[0]:
-            best = (perr, serr, rot)
-    perr, serr, rot = best
-    xs = [v[0] for v in pa.values()]
-    ys = [v[1] for v in pa.values()]
+    match        - same pad numbers in the same places: safe to swap one footprint for the other
+                   (the symbol's pins connect by pad number)
+    same_package - every pad has a counterpart close enough that it's the same body, even if pads are
+                   numbered differently or the land pattern is a different density: a 3D model carries over
+    renamed      - [[a_number, b_number], ...] pads in the same place under another number
+    unmatched_a/_b - pads with no counterpart
+    centroid_a/_b, rotation - the alignment, for transfer_placement()
+    """
+    la, lb = pad_list(a), pad_list(b)
+    fail = {"match": False, "same_package": False, "max_pos_err": None, "max_size_err": None, "rotation": None,
+            "renamed": [], "unmatched_a": [], "unmatched_b": []}
+    if not la or not lb:
+        return {**fail, "reason": "a footprint has no numbered pads"}
+    na, nb = Counter(p[0] for p in la), Counter(p[0] for p in lb)
+    anchors = sorted(k for k in na if na[k] == 1 and nb.get(k) == 1)
+    if len(anchors) < 2 and not (len(la) == len(lb) == 1 and anchors):
+        anchors = []  # too few unique numbers in common (e.g. a mounting hole whose pads are all "1"): go by position
+    A = {p[0]: p for p in la if p[0] in anchors}
+    B = {p[0]: p for p in lb if p[0] in anchors}
+
+    def centroid(ps):
+        return sum(v[1] for v in ps) / len(ps), sum(v[2] for v in ps) / len(ps)
+
+    ca, cb = centroid(list(A.values()) or la), centroid(list(B.values()) or lb)
+    xs, ys = [p[1] for p in la], [p[2] for p in la]
     span = max(max(xs) - min(xs), max(ys) - min(ys), 1.0)
-    return {"match": perr < 0.1 and serr < 0.25, "max_pos_err": round(perr, 3),
-            "max_size_err": round(serr, 3), "rotation": rot,
-            # same package, different land pattern (e.g. IPC density vs vendor): the
-            # body is the same, so a 3D model can be carried over by re-centering
-            "same_package": perr <= max(0.6, 0.15 * span),
-            "centroid_a": (round(ca[0], 4), round(ca[1], 4)), "centroid_b": (round(cb[0], 4), round(cb[1], 4))}
+    body_tol = max(0.6, 0.15 * span)
+
+    def moved(p, rot):  # pad of b, in a's coordinates
+        bx, by, w, h = p[1] - cb[0], p[2] - cb[1], p[3], p[4]
+        for _ in range(rot // 90):
+            bx, by = -by, bx
+            w, h = h, w
+        return p[0], bx + ca[0], by + ca[1], w, h
+
+    def err(p, q):
+        return max(abs(p[1] - q[1]), abs(p[2] - q[2])), max(abs(p[3] - q[3]), abs(p[4] - q[4]))
+
+    def pair(rot):
+        """Anchors by number; every other pad with the nearest free pad (same number preferred)."""
+        rest_a = [p for p in la if p[0] not in A]
+        rest_b = [moved(q, rot) for q in lb if q[0] not in B]
+        cand = sorted((err(p, q)[0], p[0] != q[0], i, j) for i, p in enumerate(rest_a) for j, q in enumerate(rest_b))
+        used_a, used_b, pairs = set(), set(), [(A[k], moved(B[k], rot)) for k in anchors]
+        for d, _, i, j in cand:
+            if d <= body_tol and i not in used_a and j not in used_b:
+                used_a.add(i)
+                used_b.add(j)
+                pairs.append((rest_a[i], rest_b[j]))
+        return pairs, rest_a, rest_b, used_a, used_b
+
+    if anchors:
+        rot = min((0, 90, 180, 270), key=lambda r: max(err(A[k], moved(B[k], r))[0] for k in anchors))
+    else:  # the rotation that pairs the most pads, then the closest
+        def score(r):
+            pairs, ra, rb, ua, ub = pair(r)
+            return len(ra) - len(ua) + len(rb) - len(ub), max((err(p, q)[0] for p, q in pairs), default=99)
+        rot = min((0, 90, 180, 270), key=score)
+    pairs, rest_a, rest_b, used_a, used_b = pair(rot)
+    if not pairs:
+        return {**fail, "reason": f"no pads line up ({len(la)} vs {len(lb)} pads)"}
+    unmatched_a = [p[0] for i, p in enumerate(rest_a) if i not in used_a]
+    unmatched_b = [q[0] for j, q in enumerate(rest_b) if j not in used_b]
+    renamed = [[p[0], q[0]] for p, q in pairs if p[0] != q[0]]
+    perr = max(err(p, q)[0] for p, q in pairs)
+    serr = max(err(p, q)[1] for p, q in pairs)
+    unmatched = unmatched_a or unmatched_b
+    out = {"match": not unmatched and not renamed and perr < 0.1 and serr < 0.25,
+           "same_package": not unmatched and perr <= body_tol,
+           "max_pos_err": round(perr, 3), "max_size_err": round(serr, 3), "rotation": rot,
+           "renamed": renamed, "unmatched_a": unmatched_a, "unmatched_b": unmatched_b,
+           "centroid_a": (round(ca[0], 4), round(ca[1], 4)), "centroid_b": (round(cb[0], 4), round(cb[1], 4))}
+    if unmatched:
+        parts = []
+        if unmatched_a:
+            parts.append(f"{len(unmatched_a)} pad(s) only in the first ({_fmt_names(unmatched_a)})")
+        if unmatched_b:
+            parts.append(f"{len(unmatched_b)} only in the second ({_fmt_names(unmatched_b)})")
+        out["reason"] = "pads don't line up: " + " and ".join(parts)
+    elif renamed:
+        out["reason"] = "same places, different pad numbers: " + _fmt_names([f"{x}→{y}" for x, y in renamed])
+    return out
 
 
 def transfer_placement(cmp: dict, offset, rotate) -> tuple[tuple, tuple]:

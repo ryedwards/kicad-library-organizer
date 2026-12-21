@@ -4,7 +4,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from fastapi import Body, FastAPI, Header, HTTPException, Query
+from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -525,12 +526,15 @@ def fetch_model(ipn: str, src: dict = Body(...)):
         if not conv.model:
             raise HTTPException(400, "LCSC has no 3D model for this part")
         cmp = stock.compare_layouts(path.read_text(encoding="utf-8", newline=""), conv.footprint["text"])
-        if cmp.get("reason"):
-            raise HTTPException(400, f"LCSC {code} has a different pad set than {p.footprint_ref} "
-                                     f"({cmp['reason']}) - probably not the same package")
-        if not cmp.get("same_package"):
-            raise HTTPException(400, f"LCSC {code} pads sit up to {cmp['max_pos_err']} mm away from "
-                                     f"{p.footprint_ref}'s - too different to be the same package body")
+        if cmp.get("rotation") is None:  # nothing to line the model up with
+            raise HTTPException(400, f"LCSC {code}'s footprint can't be lined up with {p.footprint_ref}: {cmp.get('reason')}. "
+                                     "Upload the manufacturer's STEP model instead.")
+        if not cmp.get("same_package") and not src.get("force"):
+            # 409 = the UI offers "Attach anyway": the alignment exists, the 3D view shows whether it fits
+            why = cmp.get("reason") or f"pads up to {cmp['max_pos_err']} mm apart"
+            raise HTTPException(409, f"LCSC {code}'s footprint doesn't line up with {p.footprint_ref} ({why}), "
+                                     "so its 3D model may sit in the wrong place. Attach it anyway and check the 3D view, "
+                                     "or upload the manufacturer's STEP model.")
         lib.add_model(conv.model["filename"], lcsc_api.step_model(conv.model["uuid"]))
         pl = conv.model["placement"] or {}
         # same body, possibly a different land pattern: re-center the model on our pads
@@ -544,11 +548,80 @@ def fetch_model(ipn: str, src: dict = Body(...)):
         m.offset = tuple(float(v) for v in src.get("offset", m.offset))
         m.rotate = tuple(float(v) for v in src.get("rotate", m.rotate))
         fp.set_models([m] + cur[1:])
+    elif src.get("source") == "remove":
+        fp.set_models([])
     else:
         raise HTTPException(400, "unknown source")
     fp.save()
     get_library().refresh(force=True)
     return part_detail(ipn)
+
+
+MODEL_EXTS = (".step", ".stp", ".wrl")
+
+
+@app.post("/api/parts/{ipn}/model/upload")
+async def upload_model(ipn: str, request: Request, filename: str):
+    """Attach a 3D model file (e.g. the manufacturer's STEP). Body: the file's bytes.
+    The model starts centered on the pads, sitting on the board; fine-tune with "adjust placement"."""
+    data = await request.body()
+    return await run_in_threadpool(_attach_uploaded_model, ipn, filename, data)
+
+
+def _initial_model_offset(fp_text: str, bbox) -> tuple[float, float, float]:
+    """Where an uploaded model starts: its box centered on the footprint's body outline (F.Fab, else the
+    courtyard, else the pads); height as the file has it (vendor models usually sit on the board already),
+    unless the model is entirely under the board or floating well above it. "Adjust placement" fine-tunes."""
+    from . import courtyard
+    if not bbox:
+        return (0.0, 0.0, 0.0)
+    root = Doc(fp_text).top
+    ref_box = courtyard.fab_bbox(root) or courtyard.courtyard_bbox(root) or courtyard.pads_bbox(root)
+    if not ref_box:
+        return (0.0, 0.0, 0.0)
+    fx, fy = (ref_box[0] + ref_box[2]) / 2, (ref_box[1] + ref_box[3]) / 2
+    cx, cy = (bbox[0] + bbox[3]) / 2, (bbox[1] + bbox[4]) / 2
+    zmin, zmax = bbox[2], bbox[5]
+    dz = -zmin if (zmax <= 0.05 or zmin >= 2.0) else 0.0
+    # model y is up, footprint y is down
+    return tuple(round(v, 4) + 0.0 for v in (fx - cx, -fy - cy, dz))
+
+
+def _attach_uploaded_model(ipn: str, filename: str, data: bytes):
+    from .kicad.footprints import Footprint, Model
+    from .lcsc_cad.model3d import step_bbox
+    lib = get_library()
+    p = lib.part(ipn)
+    if not p or not p.footprint_ref:
+        raise HTTPException(404, ipn)
+    path = lib.footprint_path(p.footprint_ref)
+    if not path:
+        raise HTTPException(400, "footprint not in KPL")
+    ext = Path(filename).suffix.lower()
+    if ext not in MODEL_EXTS:
+        raise HTTPException(400, f"Choose a STEP (.step, .stp) or VRML (.wrl) file, not {filename!r}.")
+    if not data:
+        raise HTTPException(400, "The file is empty.")
+    if len(data) > 100 * 1024 * 1024:
+        raise HTTPException(413, "The file is over 100 MB.")
+    is_step = ext in (".step", ".stp")
+    if is_step and not data.lstrip()[:20].startswith(b"ISO-10303-21"):
+        raise HTTPException(400, f"{filename} isn't a STEP file.")
+    # one model per footprint, named after it; don't overwrite a different model of the same name
+    base = re.sub(r"[^\w.-]", "_", path.stem)
+    name = base + (".step" if is_step else ext)
+    n = 2
+    while (lib.models_dir / name).exists() and (lib.models_dir / name).read_bytes() != data:
+        name, n = f"{base}_{n}" + (".step" if is_step else ext), n + 1
+    ref = lib.add_model(name, data)
+    offset = _initial_model_offset(path.read_text(encoding="utf-8"), step_bbox(data) if is_step else None)
+    fp = Footprint(path)
+    fp.set_models([Model(ref, offset, (0.0, 0.0, 0.0))])
+    fp.save()
+    lib.refresh(force=True)
+    d = part_detail(ipn)
+    d["model_note"] = f"Attached {name}. Check the 3D view; use adjust placement if it's off."
+    return d
 
 
 @app.get("/api/next-ipn/{prefix}")
