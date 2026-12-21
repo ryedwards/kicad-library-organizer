@@ -217,6 +217,29 @@ def make_shortcut(lnk: Path, args: str, minimized: bool = False) -> None:
         raise RuntimeError(r.stderr.strip())
 
 
+def desktop_dir() -> Path:
+    """The real Desktop folder (OneDrive often moves it away from ~/Desktop)."""
+    buf = ctypes.create_unicode_buffer(260)
+    if shell32 and shell32.SHGetFolderPathW(None, 0x10, None, 0, buf) == 0:  # CSIDL_DESKTOPDIRECTORY
+        return Path(buf.value)
+    return Path.home() / "Desktop"
+
+
+def shortcut_paths() -> list[Path]:
+    return [desktop_dir() / f"{APP}.lnk", Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs" / f"{APP}.lnk"]
+
+
+def shortcuts_exist() -> bool:
+    return all(p.exists() for p in shortcut_paths())
+
+
+def make_shortcuts() -> list[str]:
+    """Desktop + Start-menu shortcuts that start KPL in the tray."""
+    for lnk in shortcut_paths():
+        make_shortcut(lnk, "-m kpl tray")
+    return [str(p) for p in shortcut_paths()]
+
+
 def autostart_enabled() -> bool:
     return STARTUP_LNK.exists()
 

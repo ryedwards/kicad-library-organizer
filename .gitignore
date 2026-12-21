@@ -3,7 +3,6 @@ __pycache__/
 *.pyc
 .venv/
 node_modules/
-app/frontend/dist/
 .pytest_cache/
 *-backups/
 *.kicad_prl

@@ -5,6 +5,7 @@ import {
   LayoutDashboard, Cpu, PlusCircle, Inbox, FolderKanban, Blocks, GitBranch, Settings, Sun, Moon, Monitor, Sigma, GitMerge, ChevronsUpDown,
 } from "lucide-react";
 import { LibraryDialog } from "./components/LibrarySwitcher";
+import { Welcome, useSetup } from "./components/Setup";
 import { api, Summary } from "./api";
 import { useTheme } from "./theme";
 import { cx } from "./components/ui";
@@ -53,6 +54,12 @@ function ThemeToggle() {
 }
 
 export default function App() {
+  const { data: setup } = useSetup();
+  if (setup && !setup.library.valid) return <main className="scroll-thin h-full overflow-y-auto"><Welcome /></main>;
+  return <Shell />;
+}
+
+function Shell() {
   const { data: s } = useQuery({ queryKey: ["summary"], queryFn: () => api.get<Summary>("/api/summary") });
   const dups = Math.round((s?.health.issue_counts.duplicate ?? 0) / 2);
   const { data: g } = useQuery({ queryKey: ["git"], queryFn: () => api.get<any>("/api/git/status"), refetchInterval: 15000 });

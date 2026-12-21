@@ -4,6 +4,7 @@ import { Box, FileWarning, Footprints, PackageX, ShoppingCart, BookOpen, CheckCi
 import { api, Part, Summary } from "../api";
 import { Page } from "../App";
 import { Badge, Card, ScoreRing, Spinner, Stat, cx } from "../components/ui";
+import { SetupCard } from "../components/Setup";
 
 const ISSUE_LABEL: Record<string, string> = {
   no_3d: "No 3D model", "3d_missing_file": "3D file missing", "3d_external": "3D outside KPL", no_footprint: "No footprint",
@@ -35,6 +36,7 @@ export default function Dashboard() {
         <Link to="/import"><span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-zinc-300 px-3.5 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"><Inbox className="size-4" />Import from designs</span></Link>
         <Link to="/new"><span className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 text-sm font-medium text-white hover:bg-emerald-500"><PlusCircle className="size-4" />New part</span></Link>
       </>}>
+      <SetupCard />
       <div className="grid gap-4 md:grid-cols-4">
         <div className="flex items-center gap-4 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
           <ScoreRing score={h.score} size={72} />

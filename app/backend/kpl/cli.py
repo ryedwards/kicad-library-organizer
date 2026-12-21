@@ -27,8 +27,34 @@ def _port_free(host: str, port: int) -> bool:
             return False
 
 
+UI_TOP_FILES = ("index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json")
+
+
+def ui_fingerprint(fe: Path) -> str:
+    """Hash of the web UI's sources (line endings normalized). Same as app/frontend/scripts/stamp.mjs,
+    which writes it to dist/.source-hash after every `npm run build`."""
+    import hashlib
+    files = sorted({p.relative_to(fe).as_posix() for p in (fe / "src").rglob("*") if p.is_file()}
+                   | {n for n in UI_TOP_FILES if (fe / n).exists()})
+    h = hashlib.sha256()
+    for f in files:
+        h.update(f.encode("latin-1") + b"\0")
+        h.update((fe / f).read_bytes().replace(b"\r\n", b"\n"))
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def ui_build_current() -> bool:
+    from . import config
+    stamp = config.FRONTEND_DIST / ".source-hash"
+    fe = config.FRONTEND_DIST.parent
+    return (config.FRONTEND_DIST / "index.html").exists() and stamp.exists() \
+        and stamp.read_text(encoding="utf-8").strip() == ui_fingerprint(fe)
+
+
 def _ensure_frontend(force: bool = False, quiet: bool = False) -> None:
-    """Build the web UI if dist/ is missing or older than its sources (needs Node/npm)."""
+    """Rebuild the web UI only if its sources changed since the committed build (needs Node/npm then).
+    A normal clone or pull comes with a current build, so Node isn't needed to run KPL."""
     import shutil
     import subprocess
     from . import config
@@ -36,10 +62,7 @@ def _ensure_frontend(force: bool = False, quiet: bool = False) -> None:
     if not (fe / "package.json").exists():
         return
     index = config.FRONTEND_DIST / "index.html"
-    srcs = [p for p in (fe / "src").rglob("*") if p.is_file()]
-    srcs += [fe / n for n in ("index.html", "package.json", "vite.config.ts", "tsconfig.json") if (fe / n).exists()]
-    newest = max((p.stat().st_mtime for p in srcs), default=0)
-    if not force and index.exists() and index.stat().st_mtime >= newest:
+    if not force and ui_build_current():
         return
     npm = shutil.which("npm")
     if not npm:
@@ -123,12 +146,7 @@ def cmd_shortcut(a):
     if os.name != "nt":
         sys.exit(f"Shortcuts are Windows-only; run {config.REPO_ROOT / 'kpl.sh'} instead.")
     from . import tray
-    made = []
-    for folder in (Path(os.path.expanduser("~")) / "Desktop",
-                   Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs"):
-        lnk = folder / f"{tray.APP}.lnk"
-        tray.make_shortcut(lnk, "-m kpl tray")
-        made.append(str(lnk))
+    made = tray.make_shortcuts()
     if a.autostart:
         tray.set_autostart(True)
         made.append(str(tray.STARTUP_LNK))

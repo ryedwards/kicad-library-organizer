@@ -81,6 +81,9 @@ def app_autostart(body: dict = Body(...), x_kpl: str | None = Header(default=Non
 
 # --------------------------------------------------------------------- which library
 _relaunch_hook = None
+# Was there a library when this process started? If not (first run), choosing one - even at the default
+# location - needs a relaunch, because settings such as kpl.yaml are read once and cached.
+_LIBRARY_AT_START = (config.LIB_DIR / "symbols").is_dir()
 
 
 def set_relaunch_hook(fn) -> None:
@@ -146,7 +149,7 @@ def library_switch(body: dict = Body(...), x_kpl: str | None = Header(default=No
     info = config.library_info(str(body.get("path", "")).strip().strip('"'))
     if not info["valid"]:
         _err(ValueError(info["problem"] or "Not a KPL library."))
-    if info["current"]:
+    if info["current"] and _LIBRARY_AT_START:
         return {"switched": False, "relaunching": False, "library": info, "kicad": None}
     new = Path(info["path"])
     # KiCad follows only if it was pointed at KPL already; KPL-only mode stays as it was
@@ -164,6 +167,86 @@ def library_switch(body: dict = Body(...), x_kpl: str | None = Header(default=No
         import threading
         threading.Timer(0.5, _relaunch_hook).start()
     return {"switched": True, "relaunching": relaunching, "library": info, "kicad": kicad}
+
+
+@app.post("/api/library/clone")
+def library_clone(body: dict = Body(default={}), x_kpl: str | None = Header(default=None)):
+    """git clone a library next to the app (where KPL looks first), ready to switch to."""
+    _need_kpl_header(x_kpl)
+    import os
+    import shutil
+    import subprocess
+    url = str(body.get("url") or config.DEFAULT_LIBRARY_URL).strip()
+    if not url or url.startswith("-"):
+        raise HTTPException(400, "Enter the library's git URL.")
+    if not shutil.which("git"):
+        raise HTTPException(409, "Git isn't installed. Install Git for Windows (https://git-scm.com), then try again.")
+    name = str(body.get("folder") or "").strip() or url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1].removesuffix(".git")
+    if not re.fullmatch(r"[\w.-]+", name) or name in (".", ".."):
+        raise HTTPException(400, f"Not a usable folder name: {name!r}")
+    dest = config.REPO_ROOT.parent / name
+    if dest.exists() and any(dest.iterdir()):
+        info = config.library_info(dest)
+        if info["valid"]:
+            return {**info, "cloned": False}  # already here: just use it
+        raise HTTPException(409, f"{dest} already exists and isn't a KPL library. Choose another folder name.")
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # no hidden password prompt; Git Credential Manager still pops up
+    kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    try:
+        r = subprocess.run(["git", "clone", "--", url, str(dest)], capture_output=True, text=True, env=env, timeout=1800, **kw)
+    except subprocess.TimeoutExpired:
+        raise HTTPException(504, "git clone took longer than 30 minutes and was stopped.")
+    if r.returncode:
+        msg = (r.stderr or r.stdout).strip().splitlines()
+        raise HTTPException(400, "git clone failed: " + (msg[-1] if msg else f"exit code {r.returncode}"))
+    # 3D models are in Git LFS; fetch them if clone didn't (git-lfs not set up globally)
+    subprocess.run(["git", "lfs", "pull"], cwd=dest, capture_output=True, env=env, timeout=1800, **kw)
+    info = config.library_info(dest)
+    if not info["valid"]:
+        raise HTTPException(400, f"Cloned into {dest}, but it isn't a KPL library ({info['problem']}).")
+    return {**info, "cloned": True}
+
+
+@app.get("/api/setup")
+def setup_status():
+    """First-run checklist: library, git, KiCad, shortcuts."""
+    import os
+    import shutil
+    import subprocess
+    git = shutil.which("git")
+    lfs = False
+    if git:
+        try:
+            lfs = subprocess.run(["git", "lfs", "version"], capture_output=True, timeout=10,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
+        except Exception:  # noqa: BLE001
+            pass
+    kicad = {"cli": bool(config.kicad_cli()), "version": config.kicad_version(), "config": False, "connected": False}
+    try:
+        st = kicad_setup.status()
+        kicad.update(config=st["exists"], connected=st["connected"], running=st["kicad_running"])
+    except Exception:  # noqa: BLE001
+        pass
+    shortcuts = None
+    if os.name == "nt":
+        from . import tray
+        shortcuts = tray.shortcuts_exist()
+    return {"library": config.library_info(config.LIB_DIR), "default_library_url": config.DEFAULT_LIBRARY_URL,
+            "clone_parent": str(config.REPO_ROOT.parent), "git": bool(git), "git_lfs": lfs, "kicad": kicad,
+            "shortcuts": shortcuts, "locked_by": config.library_env_override()}
+
+
+@app.post("/api/app/shortcuts")
+def app_shortcuts(x_kpl: str | None = Header(default=None)):
+    _need_kpl_header(x_kpl)
+    import os
+    if os.name != "nt":
+        raise HTTPException(400, "Shortcuts are Windows-only.")
+    from . import tray
+    try:
+        return {"created": tray.make_shortcuts()}
+    except Exception as e:  # noqa: BLE001
+        _err(e, 500)
 
 
 @app.post("/api/library/forget")

@@ -9,3 +9,6 @@
 *.sh text eol=lf
 *.ico binary
 *.png binary
+*.wasm binary
+# the built web UI is committed so KPL runs without Node.js; keep it out of diffs
+app/frontend/dist/** -diff linguist-generated=true

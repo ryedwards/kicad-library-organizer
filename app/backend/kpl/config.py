@@ -11,6 +11,8 @@ import yaml
 REPO_ROOT = Path(os.environ.get("KPL_REPO", Path(__file__).resolve().parents[3]))
 LOCAL_SETTINGS = REPO_ROOT / "kpl.local.json"      # gitignored, per machine
 DEFAULT_LIBRARY = "kpl-budget-library"
+# offered on first run ("Get the team library"); KPL_LIBRARY_URL overrides it
+DEFAULT_LIBRARY_URL = os.environ.get("KPL_LIBRARY_URL", "https://github.com/ryedwards/kpl-budget-library.git")
 
 
 def _find_library() -> Path:
@@ -111,7 +113,7 @@ def library_info(path: str | Path) -> dict:
             info["name"] = ((yaml.safe_load(yml.read_text(encoding="utf-8")) or {}).get("library") or {}).get("name")
         except Exception:  # noqa: BLE001 - a broken kpl.yaml still counts as a library
             pass
-    top = re.compile(r'^\t\(symbol "', re.M)
+    top = re.compile(r'^\t\(symbol "[A-Z]+-\d+"', re.M)  # parts are named by IPN; power/generic symbols aren't
     for f in (p / "symbols").glob("*.kicad_sym"):
         info["symbol_libs"] += 1
         try:

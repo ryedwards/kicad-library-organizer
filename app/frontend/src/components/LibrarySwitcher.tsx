@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, FolderOpen, GitBranch, Library, X, XCircle, ArrowRightLeft, Loader2 } from "lucide-react";
+import { CheckCircle2, FolderOpen, GitBranch, Library, X, XCircle, ArrowRightLeft, Loader2, Download } from "lucide-react";
 import { api } from "../api";
 import { Badge, Button, ErrorBox, Input, cx } from "./ui";
 
@@ -9,18 +9,18 @@ export type LibInfo = {
   footprints: number; has_config: boolean; git: boolean; current: boolean; problem: string | null;
 };
 export type LibState = { current: LibInfo; recent: LibInfo[]; locked_by: string | null; can_relaunch: boolean };
-type SwitchResult = { switched: boolean; relaunching: boolean; library: LibInfo; kicad: null | { backup?: string; running?: boolean; error?: string } };
+export type SwitchResult = { switched: boolean; relaunching: boolean; library: LibInfo; kicad: null | { backup?: string; running?: boolean; error?: string } };
 
 export const useLibrary = () => useQuery({ queryKey: ["library"], queryFn: () => api.get<LibState>("/api/library") });
 
 /** POST with the X-KPL header (the server refuses state-changing app calls from other web pages without it). */
-async function kplPost<T>(url: string, body?: unknown): Promise<T> {
+export async function kplPost<T>(url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-KPL": "1" }, body: JSON.stringify(body ?? {}) });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText);
   return r.json();
 }
 
-const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+export const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
 function LibLine({ l }: { l: LibInfo }) {
   return (
@@ -37,13 +37,72 @@ function LibLine({ l }: { l: LibInfo }) {
   );
 }
 
+/** Switch library: the server saves it, re-points KiCad and relaunches itself; then the page reloads on the new one. */
+export function useSwitchLibrary(onUnchanged?: () => void) {
+  const [waiting, setWaiting] = useState<SwitchResult | null>(null);
+  const sw = useMutation({
+    mutationFn: (p: string) => kplPost<SwitchResult>("/api/library/switch", { path: p }),
+    onSuccess: (r) => { if (r.switched) setWaiting(r); else onUnchanged?.(); },  // unchanged: it's already the current library
+  });
+  // after a relaunch, wait for the new server to answer with the new library, then reload everything
+  useEffect(() => {
+    if (!waiting?.relaunching) return;
+    const want = waiting.library.path.toLowerCase().replace(/[\\/]+$/, "");
+    let stop = false;
+    const tick = async () => {
+      try {
+        const r = await fetch("/api/ping").then((x) => x.json());
+        if (String(r.lib_dir).toLowerCase().replace(/[\\/]+$/, "") === want) { window.location.reload(); return; }
+      } catch { /* server restarting */ }
+      if (!stop) setTimeout(tick, 700);
+    };
+    const t = setTimeout(tick, 1200);
+    return () => { stop = true; clearTimeout(t); };
+  }, [waiting]);
+  return { sw, waiting };
+}
+
+export function SwitchingNotice({ r }: { r: SwitchResult }) {
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex items-center gap-2 font-medium">
+        {r.relaunching ? <Loader2 className="size-4 animate-spin text-emerald-600" /> : <CheckCircle2 className="size-4 text-emerald-500" />}
+        {r.relaunching ? `Restarting KPL on ${folderName(r.library.path)}…` : `Saved. Restart KPL to open ${folderName(r.library.path)}.`}
+      </div>
+      {r.kicad?.error && <div className="text-red-500">KiCad wasn't updated: {r.kicad.error}. Use Connect KPL on the Settings page.</div>}
+      {r.kicad && !r.kicad.error && (
+        <div className="text-zinc-500">KiCad now points at this library (backup saved).{r.kicad.running && " KiCad is running: restart it to pick up the change."}</div>
+      )}
+      {!r.kicad && <div className="text-zinc-500">KiCad isn't connected to KPL, so it wasn't changed.</div>}
+    </div>
+  );
+}
+
+/** Clone a library from a git URL into a folder next to the app, then switch to it. */
+export function CloneLibrary({ defaultUrl, onCloned }: { defaultUrl?: string; onCloned: (l: LibInfo) => void }) {
+  const [url, setUrl] = useState(defaultUrl ?? "");
+  const clone = useMutation({ mutationFn: () => kplPost<LibInfo & { cloned: boolean }>("/api/library/clone", { url }), onSuccess: onCloned });
+  return (
+    <div>
+      <div className="flex gap-2">
+        <Input className="flex-1" placeholder="https://github.com/you/your-library.git" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <Button variant="primary" icon={<Download className="size-4" />} loading={clone.isPending} disabled={!url.trim()} onClick={() => clone.mutate()}>
+          {clone.isPending ? "Cloning…" : "Clone"}
+        </Button>
+      </div>
+      {clone.isPending && <div className="mt-1 text-xs text-zinc-500">Downloading the library, 3D models included. This can take a few minutes. If GitHub asks you to sign in, a window will open.</div>}
+      <ErrorBox error={clone.error} />
+    </div>
+  );
+}
+
 /** Pick another library folder; the server saves it, re-points KiCad and relaunches itself, then the page reloads. */
 export function LibraryDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const { data } = useLibrary();
   const [path, setPath] = useState("");
   const [check, setCheck] = useState<LibInfo | null>(null);
-  const [waiting, setWaiting] = useState<SwitchResult | null>(null);
+  const { sw, waiting } = useSwitchLibrary(onClose);
 
   // check the typed path as you go
   useEffect(() => {
@@ -54,27 +113,6 @@ export function LibraryDialog({ onClose }: { onClose: () => void }) {
 
   const browse = useMutation({ mutationFn: () => kplPost<{ path: string }>("/api/library/browse"), onSuccess: (r) => r.path && setPath(r.path) });
   const forget = useMutation({ mutationFn: (p: string) => api.post("/api/library/forget", { path: p }), onSuccess: () => qc.invalidateQueries({ queryKey: ["library"] }) });
-  const sw = useMutation({
-    mutationFn: (p: string) => kplPost<SwitchResult>("/api/library/switch", { path: p }),
-    onSuccess: (r) => { if (r.switched) setWaiting(r); else onClose(); },
-  });
-
-  // after a relaunch, wait for the new server to answer with the new library, then reload everything
-  useEffect(() => {
-    if (!waiting?.relaunching) return;
-    const want = waiting.library.path.toLowerCase();
-    let stop = false;
-    const tick = async () => {
-      try {
-        const r = await fetch("/api/ping").then((x) => x.json());
-        if (String(r.lib_dir).toLowerCase().replace(/[\\/]+$/, "") === want.replace(/[\\/]+$/, "")) { window.location.reload(); return; }
-      } catch { /* server restarting */ }
-      if (!stop) setTimeout(tick, 700);
-    };
-    const t = setTimeout(tick, 1200);
-    return () => { stop = true; clearTimeout(t); };
-  }, [waiting]);
-
   const locked = data?.locked_by;
   return (
     <div data-kpl-modal className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" onMouseDown={() => !waiting && onClose()}>
@@ -87,18 +125,7 @@ export function LibraryDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         {waiting ? (
-          <div className="space-y-3 p-5 text-sm">
-            <div className="flex items-center gap-2 font-medium">
-              {waiting.relaunching ? <Loader2 className="size-4 animate-spin text-emerald-600" /> : <CheckCircle2 className="size-4 text-emerald-500" />}
-              {waiting.relaunching ? `Restarting KPL on ${folderName(waiting.library.path)}…` : `Saved. Restart KPL to open ${folderName(waiting.library.path)}.`}
-            </div>
-            {waiting.kicad?.error && <div className="text-red-500">KiCad wasn't updated: {waiting.kicad.error}. Use Connect KPL on the Settings page.</div>}
-            {waiting.kicad && !waiting.kicad.error && (
-              <div className="text-zinc-500">KiCad now points at this library (backup saved).{waiting.kicad.running && " KiCad is running: restart it to pick up the change."}</div>
-            )}
-            {!waiting.kicad && <div className="text-zinc-500">KiCad isn't connected to KPL, so it wasn't changed.</div>}
-          </div>
-        ) : (
+          <div className="p-5"><SwitchingNotice r={waiting} /></div>        ) : (
           <div className="space-y-4 p-4">
             {data && (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-900 dark:bg-emerald-950/20">
@@ -144,6 +171,10 @@ export function LibraryDialog({ onClose }: { onClose: () => void }) {
                       loading={sw.isPending && sw.variables === check.path} onClick={() => sw.mutate(check.path)}>Open</Button>)}
                 </div>
               )}
+            </div>
+            <div>
+              <div className="mb-1 text-xs font-medium text-zinc-500">Clone from a git URL</div>
+              <CloneLibrary onCloned={(l) => sw.mutate(l.path)} />
             </div>
             <ErrorBox error={sw.error || browse.error || forget.error} />
             <p className="text-xs text-zinc-500">

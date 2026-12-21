@@ -23,52 +23,45 @@ app/frontend/  React web UI
 kpl.cmd        Windows launcher (system tray);  kpl.sh for macOS/Linux
 ```
 
-## Setup
+## Getting started
 
-Requirements: KiCad 10, git with [git-lfs](https://git-lfs.com), and [uv](https://docs.astral.sh/uv/).
+**Windows:** you need [Git for Windows](https://git-scm.com/download/win) and [KiCad 10](https://www.kicad.org/download/). Then:
 
 ```sh
-git lfs install
 git clone https://github.com/ryedwards/kicad-library-manager.git
-git clone https://github.com/ryedwards/kpl-budget-library.git     # side by side
-cd kicad-library-manager/app/backend
-uv run kpl library                # shows which library it found
-uv run kpl setup-kicad            # add KPL libs + KPL_LIB_DIR to KiCad (backs up your tables first)
-uv run kpl setup-kicad --kpl-only # optional: also disable KiCad's stock libraries
 ```
 
-Restart KiCad. The `KPL_*` libraries now show up in the symbol chooser and footprint browser, and 3D models resolve through `${KPL_LIB_DIR}`.
+and double-click **`kpl.cmd`** in the cloned folder. That's it:
 
-To undo: run `uv run kpl setup-kicad --disconnect`, or restore a backup from the Settings page. Backups are kept in `<kicad config>/kpl-backups/`.
+- The first run sets itself up in about a minute. It installs [uv](https://docs.astral.sh/uv/), which brings its own Python, and KPL's packages. You don't need Python or Node.js.
+- KPL opens in your browser with a short checklist. Every step is a button:
+  1. **Get the parts library:** clone your team's library (it goes next to the app), or open a folder you already have.
+  2. **Connect KiCad:** adds the `KPL_*` libraries and the `KPL_LIB_DIR` path to KiCad. Your KiCad settings are backed up first.
+  3. **Add shortcuts** (optional): Desktop and Start-menu shortcuts.
+- Restart KiCad. The `KPL_*` libraries now show up in the symbol chooser and footprint browser.
 
-To get library updates: `git pull` in the library repo. New parts appear in KiCad right away. Re-run `setup-kicad` only when a new category library has been added.
+**macOS/Linux:** run `./kpl.sh`. It installs uv if needed and runs KPL in the terminal.
+
+**Switching libraries:** click the library name at the top of the sidebar, or **Settings → Library → Switch library…**. Pick a recent library, paste or browse to a folder, or clone one from a git URL. KPL restarts on the new library and re-points KiCad (if KiCad was connected). The choice is saved per computer in `kpl.local.json`. The command-line equivalent is `kpl library <path>`. A `KPL_LIBRARY` environment variable overrides both.
+
+To get library updates: `git pull` in the library folder, or **Git & sharing → Pull**. New parts appear in KiCad right away.
+
+To undo the KiCad connection: **Settings → Disconnect**, or restore a backup there. Backups are kept in `<kicad config>/kpl-backups/`.
 
 ## The manager app
 
-**Windows:** double-click **`kpl.cmd`** in the repo root. KPL starts in the **system tray** (a green **K** icon, possibly under the taskbar's **^** overflow arrow) with no console window, and opens your browser.
+KPL runs in the **system tray** (a green **K** icon, possibly under the taskbar's **^** overflow arrow) with no console window.
 - **Click** the icon to open KPL.
 - **Right-click** for: Open library folder, Open log, Restart server, Start with Windows, Quit KPL.
 - You can also quit from **Settings → KPL app**, or with `uv run kpl stop`.
 
-To get Desktop and Start-menu shortcuts with the KPL icon, run this once from a terminal. Add `--autostart` to also start KPL in the tray whenever you sign in:
+If something goes wrong, run `kpl.cmd --console` to see messages as they happen (extra options pass through, e.g. `kpl.cmd --console --port 9000`). In tray mode, output goes to `.cache/kpl.log`.
 
-```sh
-cd app/backend && uv run kpl shortcut
-```
-
-To run in a console window instead (handy for debugging), use `kpl.cmd --console` or `uv run kpl serve`. In tray mode, output goes to `.cache/kpl.log`.
-
-**macOS/Linux:** run `./kpl.sh`. It runs in the terminal; the tray icon is Windows-only for now.
-
-The launcher handles the setup for you:
-- Opens http://localhost:8765 in your browser.
-- Rebuilds the web UI automatically after a `git pull` changes it. This needs Node.js; without it the existing build is served.
-- If KPL is already running, it just opens the browser tab.
+The launcher:
+- Opens http://localhost:8765 in your browser. If KPL is already running, it just opens the tab.
 - If port 8765 is taken by another app, it picks the next free port.
 
-The launch window starts minimized. Close it to stop KPL.
-
-Other options are `kpl serve --no-browser`, `--port N` and `--build` (forces a UI rebuild). For frontend development, run `npm run dev` in `app/frontend`; it proxies `/api` to the backend.
+The backend is a FastAPI app (`app/backend/kpl/server.py`) served by uvicorn; the UI is React (`app/frontend`). The built UI (`app/frontend/dist`) is committed, so running KPL never needs Node.js. **If you change the UI**, run `npm run build` in `app/frontend` and commit `dist/` too. The `App tests` check fails otherwise. For UI development, run `npm run dev` in `app/frontend`; it proxies `/api` to the backend.
 
 | Page | What it does |
 |---|---|
@@ -98,7 +91,7 @@ LCSC/JLC needs no key.
 ### CLI
 
 ```
-kpl [serve]                web UI (default command)
+kpl [serve]                web UI in this console (default command; --port, --no-browser, --reload)
 kpl library [path]         show / set where the library repo is (per machine, kpl.local.json)
 kpl tray                   run in the system tray, no console (Windows)
 kpl stop                   stop a running KPL (tray or console)
