@@ -1,5 +1,5 @@
 """The Specs field: LCSC's parameter values on one line."""
-from kpl import specs
+from kilo import specs
 
 
 def test_line_keeps_supplier_order_and_drops_blanks_and_repeats():

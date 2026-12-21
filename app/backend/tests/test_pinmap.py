@@ -1,4 +1,4 @@
-from kpl.pinmap import _guess, _norm
+from kilo.pinmap import _guess, _norm
 
 
 def test_norm():

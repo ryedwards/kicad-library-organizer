@@ -1,6 +1,6 @@
 """compare_layouts: `match` decides footprint swaps (pad numbers must agree); `same_package` decides
 whether a 3D model carries over (only the body position matters)."""
-from kpl.cad_sources.stock import compare_layouts, pad_list
+from kilo.cad_sources.stock import compare_layouts, pad_list
 
 
 def fp(*pads, dx=0.0, dy=0.0, size=1.5):

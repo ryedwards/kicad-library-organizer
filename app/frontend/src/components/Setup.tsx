@@ -51,11 +51,11 @@ export function SetupChecklist({ onDismiss }: { onDismiss?: () => void }) {
   return (
     <div>
       <ol className="divide-y divide-zinc-100 dark:divide-zinc-800">
-        <Step done={lib.valid} title={lib.valid ? `Library: ${lib.name ?? "KPL"} (${lib.parts} parts)` : "Get the parts library"}>
+        <Step done={lib.valid} title={lib.valid ? `Library: ${lib.name ?? "ready"} (${lib.parts} parts)` : "Get the parts library"}>
           {lib.valid ? <span className="font-mono text-xs text-zinc-500">{lib.path}</span> : (
             <div className="space-y-3">
               <div className="text-zinc-500">
-                KPL keeps its parts in a separate git repository. Clone your team's library (it goes into <code>{s.clone_parent}</code>),
+                KiLO keeps its parts in a separate git repository. Clone your team's library (it goes into <code>{s.clone_parent}</code>),
                 or open one you already have.
               </div>
               {s.git ? <CloneLibrary defaultUrl={s.default_library_url} onCloned={(l) => sw.mutate(l.path)} />
@@ -69,18 +69,18 @@ export function SetupChecklist({ onDismiss }: { onDismiss?: () => void }) {
           {!(s.git && s.git_lfs) && (
             <span className="text-zinc-500">
               Needed to get library updates, share parts, and download 3D models. Install{" "}
-              <a className="underline" href="https://git-scm.com/download/win" target="_blank" rel="noreferrer">Git for Windows</a> (it includes Git LFS), then restart KPL.
+              <a className="underline" href="https://git-scm.com/download/win" target="_blank" rel="noreferrer">Git for Windows</a> (it includes Git LFS), then restart KiLO.
             </span>
           )}
         </Step>
-        <Step done={s.kicad.connected} warn={!s.kicad.cli} title={s.kicad.connected ? `KiCad ${s.kicad.version} is connected to KPL` : "Connect KiCad"}>
+        <Step done={s.kicad.connected} warn={!s.kicad.cli} title={s.kicad.connected ? `KiCad ${s.kicad.version} is connected to KiLO` : "Connect KiCad"}>
           {!s.kicad.connected && (!s.kicad.cli ? (
             <span className="text-zinc-500">KiCad wasn't found. Install <a className="underline" href="https://www.kicad.org/download/" target="_blank" rel="noreferrer">KiCad 10</a>, open it once, then reload this page.</span>
           ) : !s.kicad.config ? (
             <span className="text-zinc-500">Open KiCad once so it creates its settings, then reload this page.</span>
           ) : (
             <div className="space-y-2">
-              <div className="text-zinc-500">Adds the KPL libraries to KiCad's symbol and footprint choosers. Your KiCad settings are backed up first.</div>
+              <div className="text-zinc-500">Adds the library's symbols, footprints and design blocks to KiCad's symbol and footprint choosers. Your KiCad settings are backed up first.</div>
               <Button variant="primary" icon={<Plug className="size-4" />} disabled={!lib.valid} loading={connect.isPending} onClick={() => connect.mutate()}>Connect KiCad</Button>
               {!lib.valid && <div className="text-xs text-zinc-500">Get the library first.</div>}
               {s.kicad.running && <div className="text-xs text-amber-600">KiCad is open: restart it afterwards.</div>}
@@ -92,7 +92,7 @@ export function SetupChecklist({ onDismiss }: { onDismiss?: () => void }) {
           <Step done={s.shortcuts} title={s.shortcuts ? "Desktop and Start-menu shortcuts added" : "Add shortcuts (optional)"}>
             {!s.shortcuts && (
               <div className="space-y-2">
-                <div className="text-zinc-500">Start KPL from the Desktop or Start menu instead of <code>kpl.cmd</code>.</div>
+                <div className="text-zinc-500">Start KiLO from the Desktop or Start menu instead of <code>kilo.cmd</code>.</div>
                 <Button icon={<MonitorSmartphone className="size-4" />} loading={shortcuts.isPending} onClick={() => shortcuts.mutate()}>Add shortcuts</Button>
                 <ErrorBox error={shortcuts.error} />
               </div>
@@ -118,7 +118,7 @@ export function Welcome() {
         <div className="mb-6 flex items-center gap-3">
           <div className="grid size-10 place-items-center rounded-xl bg-emerald-600 text-lg font-bold text-white shadow">K</div>
           <div>
-            <h1 className="text-xl font-semibold">Welcome to KPL</h1>
+            <h1 className="text-xl font-semibold">Welcome to KiLO</h1>
             <div className="text-sm text-zinc-500">A few steps and you're ready. Each one is a button.</div>
           </div>
         </div>
@@ -134,7 +134,7 @@ export function SetupCard() {
   const [, force] = useState(0);
   if (setupDone(data)) return null;
   return (
-    <Card title="Finish setting up KPL" className="mb-4"
+    <Card title="Finish setting up KiLO" className="mb-4"
       actions={<button title="Hide" className="rounded p-1 text-zinc-400 hover:text-zinc-700" onClick={() => { localStorage.setItem(DISMISS_KEY, "1"); force((n) => n + 1); }}><X className="size-4" /></button>}>
       <SetupChecklist onDismiss={() => force((n) => n + 1)} />
     </Card>

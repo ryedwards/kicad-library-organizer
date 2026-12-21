@@ -1,5 +1,5 @@
-from kpl import courtyard as C
-from kpl.kicad.sexpr import Doc
+from kilo import courtyard as C
+from kilo.kicad.sexpr import Doc
 
 FP = '''(footprint "SOT-23_TEST"
 	(version 20260206)

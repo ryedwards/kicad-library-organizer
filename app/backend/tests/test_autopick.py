@@ -1,4 +1,4 @@
-from kpl import autopick
+from kilo import autopick
 
 
 def cap(**kw):

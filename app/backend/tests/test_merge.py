@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 
-from kpl import merge
+from kilo import merge
 
 
 def part(ipn, cat="RES", fp="KPL_Resistors:R_0402_1005Metric", **f):

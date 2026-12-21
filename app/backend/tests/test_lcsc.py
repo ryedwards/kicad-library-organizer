@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from kpl import config
-from kpl.kicad import render
-from kpl.lcsc_cad import convert as conv_mod
-from kpl.lcsc_cad.geometry import arc_points
-from kpl.lcsc_cad.symbol import infer_type, clean_symbol, PinDef
+from kilo import config
+from kilo.kicad import render
+from kilo.lcsc_cad import convert as conv_mod
+from kilo.lcsc_cad.geometry import arc_points
+from kilo.lcsc_cad.symbol import infer_type, clean_symbol, PinDef
 
 FIX = Path(__file__).parent / "fixtures" / "lcsc"
 CODES = sorted(p.stem for p in FIX.glob("*.json"))

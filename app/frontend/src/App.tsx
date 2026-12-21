@@ -72,7 +72,7 @@ function Shell() {
           className="group mx-2 my-2 flex items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60">
           <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-emerald-600 font-bold text-white shadow">K</div>
           <div className="min-w-0 flex-1 leading-tight">
-            <div className="truncate font-semibold">{s?.library.name ?? "KPL"} Library</div>
+            <div className="truncate font-semibold">{s?.library.name ?? "Library"}</div>
             <div className="truncate text-[11px] text-zinc-500">{s ? `${s.lib_dir.split(/[\\/]/).filter(Boolean).pop()} · ${s.health.parts} parts` : "…"}</div>
           </div>
           <ChevronsUpDown className="size-4 shrink-0 text-zinc-400 group-hover:text-zinc-600 dark:group-hover:text-zinc-300" />

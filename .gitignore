@@ -9,4 +9,5 @@ node_modules/
 fp-info-cache
 .env
 *.tsbuildinfo
+kilo.local.json
 kpl.local.json

@@ -29,7 +29,7 @@ export default function Passives() {
   });
 
   return (
-    <Page title="Passive generator" subtitle="Bulk-create atomic resistors and capacitors: KPL template symbol + KiCad IPC footprint & 3D + a real JLC/LCSC MPN">
+    <Page title="Passive generator" subtitle="Bulk-create atomic resistors and capacitors: template symbol + KiCad IPC footprint & 3D + a real JLC/LCSC MPN">
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Generate">
           <div className="space-y-3">
@@ -73,7 +73,7 @@ export default function Passives() {
               <tbody>
                 {preview.data.rows.map((r: any) => (
                   <tr key={r.lcsc} className="border-t border-zinc-100 dark:border-zinc-800">
-                    <td className="py-1 font-mono">C{r.lcsc} {r.is_basic && <Badge tone="emerald">Basic</Badge>}{r.existing?.length > 0 && <Badge tone="sky">in KPL</Badge>}</td>
+                    <td className="py-1 font-mono">C{r.lcsc} {r.is_basic && <Badge tone="emerald">Basic</Badge>}{r.existing?.length > 0 && <Badge tone="sky">in library</Badge>}</td>
                     <td>{r.mfr}</td>
                     <td className="text-zinc-500">{kind === "RES" ? `${(r.tolerance_fraction ?? 0) * 100}% ${r.power_watts ?? ""}mW` : `${r.voltage_rating ?? ""}V ${r.temperature_coefficient ?? ""}`}</td>
                     <td className="tabular-nums">{r.stock?.toLocaleString()}</td>

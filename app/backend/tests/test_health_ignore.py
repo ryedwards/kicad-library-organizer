@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from kpl import health
+from kilo import health
 
 
 class _Lib:
@@ -41,6 +41,6 @@ def test_waived_check_costs_nothing_and_is_listed():
 
 def test_bad_code_rejected_without_writing():
     from fastapi.testclient import TestClient
-    from kpl import server
+    from kilo import server
     r = TestClient(server.app).put("/api/parts/NOPE-99999/ignore/no_3d", json={"ignore": True})
     assert r.status_code == 404

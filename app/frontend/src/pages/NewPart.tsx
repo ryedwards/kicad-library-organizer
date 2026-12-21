@@ -19,7 +19,7 @@ type Conv = {
   kicad_symbols: { lib: string; name: string; ref: string; why: string; check?: { exact: boolean } }[];
 };
 
-const SYM_LABEL: Record<string, string> = { template: "KPL template", clean: "Clean (regenerated)", converted: "LCSC converted" };
+const SYM_LABEL: Record<string, string> = { template: "Template", clean: "Clean (regenerated)", converted: "LCSC converted" };
 
 export default function NewPart() {
   const [sp, setSp] = useSearchParams();
@@ -48,7 +48,7 @@ export default function NewPart() {
       {code ? <Builder code={code} onBack={() => { setCode(null); setSp(q ? { q } : {}); }} /> : search.isFetching ? <Spinner label="Searching LCSC, DigiKey, Mouser…" /> :
         search.data ? <Results data={search.data} onPick={(c) => { setCode(c); setSp({ lcsc: c }); }} /> :
           <Empty icon={<Wand2 className="size-8" />} title="Find a part to add">
-            LCSC parts come with symbol, footprint and 3D model, converted by KPL's own EasyEDA engine: KLC-style symbols,
+            LCSC parts come with symbol, footprint and 3D model, converted by KiLO's own EasyEDA engine: KLC-style symbols,
             IPC courtyards, cleaned silk, and 3D placement taken from the model geometry. Standard packages can use KiCad's
             generator footprints instead.
           </Empty>}
@@ -188,7 +188,7 @@ function Builder({ code, onBack }: { code: string; onBack: () => void }) {
           <div className="mb-2 overflow-x-auto"><Tabs value={symMode} onChange={setSymMode} tabs={symTabs} /></div>
           {kicadSel ? <>
             <SvgView url={urls.stockSymbolSvg(kicadSel.split(":")[0], kicadSel.split(":")[1])} className="h-64" />
-            <Notes notes={[`KiCad library symbol ${kicadSel}${kicadSyms.find((k) => k.ref === kicadSel)?.why ? ` (${kicadSyms.find((k) => k.ref === kicadSel)!.why})` : ""} - copied into KPL`]} />
+            <Notes notes={[`KiCad library symbol ${kicadSel}${kicadSyms.find((k) => k.ref === kicadSel)?.why ? ` (${kicadSyms.find((k) => k.ref === kicadSel)!.why})` : ""} - copied into the library`]} />
           </> : <>
             <SvgView url="/api/render/symbol-text.svg" method="POST" body={{ text: sym.text, name: sym.name }} className="h-64" />
             <Notes notes={sym.notes} extra={sym.template ? [`Based on KiCad Device:${sym.template}`] : []} />
@@ -199,7 +199,7 @@ function Builder({ code, onBack }: { code: string; onBack: () => void }) {
           {stockSel ? <SvgView url={urls.stockFootprintSvg(stockSel.lib, stockSel.name)} className="h-60" />
             : <SvgView url="/api/render/footprint-text.svg" method="POST" body={{ text: c.footprint.text }} className="h-60" />}
           <div className="mt-2 space-y-1">
-            <FpOption id="lcsc" sel={fpChoice} onSel={setFpChoice} title={`LCSC → KPL normalized: ${c.footprint.name}`} sub={c.footprint.notes.join(" · ")} />
+            <FpOption id="lcsc" sel={fpChoice} onSel={setFpChoice} title={`LCSC, normalized: ${c.footprint.name}`} sub={c.footprint.notes.join(" · ")} />
             {c.stock_footprints.map((f) => (
               <FpOption key={f.ref} id={f.ref} sel={fpChoice} onSel={setFpChoice} title={`KiCad: ${f.ref}`}
                 sub={f.compare.max_pos_err == null ? (f.compare.reason ?? "pad sets differ") : `land pattern Δpos ${f.compare.max_pos_err} mm, Δsize ${f.compare.max_size_err} mm`}
@@ -208,7 +208,7 @@ function Builder({ code, onBack }: { code: string; onBack: () => void }) {
             {extraFps.map((f) => <FpOption key={f.ref} id={f.ref} sel={fpChoice} onSel={setFpChoice} title={`KiCad: ${f.ref}`} sub="picked from the KiCad library" />)}
           </div>
         </Card>
-        <Card title={<span className="flex items-center gap-1.5"><Box className="size-4" />3D (LCSC model on KPL footprint)</span>}
+        <Card title={<span className="flex items-center gap-1.5"><Box className="size-4" />3D (LCSC model on the library footprint)</span>}
           actions={<Tabs value={view3d} onChange={setView3d} tabs={[{ id: "iso", label: "Iso" }, { id: "top", label: "Top" }]} />}>
           {c.model ? <img src={urls.lcsc3d(code, view3d)} className="mx-auto h-72 object-contain" /> : <div className="grid h-72 place-items-center text-sm text-red-500">No 3D model available</div>}
           {stockSel && <div className="mt-1 text-xs text-zinc-500">The stock footprint brings its own KiCad 3D model.</div>}
@@ -220,7 +220,7 @@ function Builder({ code, onBack }: { code: string; onBack: () => void }) {
           suggestions={c.stock_footprints.length ? c.stock_footprints.map((f) => ({ lib: f.lib, name: f.name, ref: f.ref, why: f.why, source: "stock" as const })) : undefined}
           initialQuery={c.stock_footprints.length ? "" : (c.fields.Package ?? "").split(/[_\s(]/)[0]} onClose={() => setBrowse(null)}
           onPick={(it) => {
-            if (it.source === "kpl") { alert("Pick a KiCad library footprint here; KPL footprints can be assigned on the part page after creating it."); return; }
+            if (it.source === "kpl") { alert("Pick a KiCad library footprint here; the library's own footprints can be assigned on the part page after creating it."); return; }
             if (!c.stock_footprints.some((f) => f.ref === it.ref)) setExtraFps((e) => (e.some((x) => x.ref === it.ref) ? e : [...e, it]));
             setFpChoice(it.ref); setBrowse(null);
           }} />}

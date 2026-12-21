@@ -7,8 +7,8 @@ import { Badge, Card, ScoreRing, Spinner, Stat, cx } from "../components/ui";
 import { SetupCard } from "../components/Setup";
 
 const ISSUE_LABEL: Record<string, string> = {
-  no_3d: "No 3D model", "3d_missing_file": "3D file missing", "3d_external": "3D outside KPL", no_footprint: "No footprint",
-  footprint_external: "Footprint not in KPL", footprint_missing: "Footprint file missing", pin_pad_mismatch: "Pin/pad mismatch",
+  no_3d: "No 3D model", "3d_missing_file": "3D file missing", "3d_external": "3D outside library", no_footprint: "No footprint",
+  footprint_external: "Footprint not in library", footprint_missing: "Footprint file missing", pin_pad_mismatch: "Pin/pad mismatch",
   pad_unconnected: "Pads without pins", no_courtyard: "No courtyard", no_fab: "No fab layer", missing_mpn: "Missing MPN",
   missing_manufacturer: "Missing manufacturer", missing_description: "Missing description", missing_datasheet: "Missing datasheet",
   no_supplier: "No supplier PN", no_lcsc: "No LCSC (not JLC-assemblable)", lifecycle: "NRND / obsolete", ipn_format: "Bad IPN",
@@ -50,7 +50,7 @@ export default function Dashboard() {
         <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">Connections</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <Link to="/settings"><Badge tone={conn?.connected ? "emerald" : "amber"}><Plug className="size-3" />KiCad {s.kicad_version} {conn?.connected ? (conn.kpl_only ? "· KPL-only" : "connected") : "not connected"}</Badge></Link>
+            <Link to="/settings"><Badge tone={conn?.connected ? "emerald" : "amber"}><Plug className="size-3" />KiCad {s.kicad_version} {conn?.connected ? (conn.kpl_only ? "· library only" : "connected") : "not connected"}</Badge></Link>
             {Object.entries(s.suppliers).map(([n, ok]) => (
               <Badge key={n} tone={ok ? "emerald" : "zinc"}>{ok ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}{n}</Badge>
             ))}
@@ -119,7 +119,7 @@ export default function Dashboard() {
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-zinc-600 dark:text-zinc-300">
             <li><Link className="text-emerald-700 underline dark:text-emerald-400" to="/import">Import Inbox</Link> - harvest the parts already used in your designs.</li>
             <li><Link className="text-emerald-700 underline dark:text-emerald-400" to="/passives">Passives</Link> - generate atomic resistors/capacitors (JLC Basic first).</li>
-            <li><Link className="text-emerald-700 underline dark:text-emerald-400" to="/settings">KiCad & Settings</Link> - connect KPL to KiCad (optionally KPL-only).</li>
+            <li><Link className="text-emerald-700 underline dark:text-emerald-400" to="/settings">KiCad & Settings</Link> - connect the library to KiCad (optionally with KiCad's own libraries switched off).</li>
           </ol>
         </div>
       )}

@@ -31,22 +31,22 @@ export default function SettingsPage() {
       )}
       <div className="grid gap-4 lg:grid-cols-2">
         <LibraryCard />
-        <Card title={<span className="flex items-center gap-2">KiCad connection {c.connected ? <Badge tone="emerald">connected</Badge> : <Badge tone="amber">not connected</Badge>} {c.kpl_only && <Badge tone="violet">KPL-only</Badge>}</span>}>
+        <Card title={<span className="flex items-center gap-2">KiCad connection {c.connected ? <Badge tone="emerald">connected</Badge> : <Badge tone="amber">not connected</Badge>} {c.kpl_only && <Badge tone="violet">library-only</Badge>}</span>}>
           <Row ok={c.env_ok} label="KPL_LIB_DIR path variable">{c.env_var ?? "not set"}</Row>
           {Object.entries(c.tables).map(([k, t]: any) => (
             <Row key={k} ok={t.missing.length === 0 && t.kpl.length > 0} label={`${{ sym: "Symbol", fp: "Footprint", block: "Design block" }[k as "sym"]} library table`}>
-              {t.kpl.length} KPL libs{t.missing.length ? `, missing: ${t.missing.join(", ")}` : ""} · stock libs {t.stock.length ? (t.stock.every((e: any) => e.disabled) ? "disabled" : "enabled") : "none"}
+              {t.kpl.length} library entries{t.missing.length ? `, missing: ${t.missing.join(", ")}` : ""} · stock libs {t.stock.length ? (t.stock.every((e: any) => e.disabled) ? "disabled" : "enabled") : "none"}
             </Row>
           ))}
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="primary" icon={<Plug className="size-4" />} loading={connect.isPending && connect.variables === false} onClick={() => connect.mutate(false)}>Connect KPL</Button>
+            <Button variant="primary" icon={<Plug className="size-4" />} loading={connect.isPending && connect.variables === false} onClick={() => connect.mutate(false)}>Connect to KiCad</Button>
             <Button icon={<ShieldCheck className="size-4" />} loading={connect.isPending && connect.variables === true}
-              onClick={() => confirm("Connect KPL and DISABLE KiCad's stock symbol/footprint/block libraries? (Reversible: Disconnect or restore a backup.)") && connect.mutate(true)}>Connect · KPL-only mode</Button>
-            <Button variant="ghost" icon={<Unplug className="size-4" />} loading={disconnect.isPending} onClick={() => confirm("Remove KPL from KiCad and re-enable stock libraries?") && disconnect.mutate()}>Disconnect</Button>
+              onClick={() => confirm("Connect the library and DISABLE KiCad's stock symbol/footprint/block libraries? (Reversible: Disconnect or restore a backup.)") && connect.mutate(true)}>Connect · library-only mode</Button>
+            <Button variant="ghost" icon={<Unplug className="size-4" />} loading={disconnect.isPending} onClick={() => confirm("Remove the library from KiCad and re-enable stock libraries?") && disconnect.mutate()}>Disconnect</Button>
           </div>
           <ErrorBox error={connect.error || disconnect.error} />
           <p className="mt-3 text-xs text-zinc-500">
-            KPL-only mode disables (does not delete) KiCad's built-in libraries so every new design uses curated KPL parts.
+            Library-only mode disables (does not delete) KiCad's built-in libraries so every new design uses curated library parts.
             A timestamped backup of the library tables and kicad_common.json is saved before every change.
           </p>
         </Card>
@@ -100,7 +100,7 @@ function SupplierCard() {
           ))}
         </div>
       )}
-      <p className="mt-3 text-xs text-zinc-500">Credentials stay on this machine. They're read from the process environment, a gitignored <code>.env</code> in the repo root, or your Windows user environment, in that order. After changing a Windows environment variable, restart KPL from the tray.</p>
+      <p className="mt-3 text-xs text-zinc-500">Credentials stay on this machine. They're read from the process environment, a gitignored <code>.env</code> in the repo root, or your Windows user environment, in that order. After changing a Windows environment variable, restart KiLO from the tray.</p>
     </Card>
   );
 }
@@ -148,35 +148,35 @@ function AppCard() {
   const { data } = useQuery({ queryKey: ["appinfo"], queryFn: () => api.get<any>("/api/app") });
   const [stopped, setStopped] = useState(false);
   const auto = useMutation({
-    mutationFn: (on: boolean) => fetch("/api/app/autostart", { method: "PUT", headers: { "Content-Type": "application/json", "X-KPL": "1" }, body: JSON.stringify({ on }) })
+    mutationFn: (on: boolean) => fetch("/api/app/autostart", { method: "PUT", headers: { "Content-Type": "application/json", "X-KiLO": "1" }, body: JSON.stringify({ on }) })
       .then(async (r) => { if (!r.ok) throw new Error((await r.json()).detail); return r.json(); }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["appinfo"] }),
   });
   const quit = useMutation({
-    mutationFn: () => fetch("/api/app/quit", { method: "POST", headers: { "X-KPL": "1" } }).then(async (r) => { if (!r.ok) throw new Error((await r.json()).detail); }),
+    mutationFn: () => fetch("/api/app/quit", { method: "POST", headers: { "X-KiLO": "1" } }).then(async (r) => { if (!r.ok) throw new Error((await r.json()).detail); }),
     onSuccess: () => setStopped(true),
   });
   if (!data) return null;
   if (stopped) return (
-    <Card title="KPL app"><div className="text-sm">KPL has stopped. Start it again from the Desktop / Start-menu shortcut (or <code>kpl.cmd</code>).</div></Card>
+    <Card title="KiLO app"><div className="text-sm">KiLO has stopped. Start it again from the Desktop / Start-menu shortcut (or <code>kilo.cmd</code>).</div></Card>
   );
   return (
-    <Card title="KPL app">
+    <Card title="KiLO app">
       <div className="space-y-3 text-sm">
         <div>
-          {data.window ? <>Running in <b>its own window</b>. Closing the window keeps KPL running in the <b>system tray</b>: click the green <b>K</b> icon (it may be under the <b>^</b> overflow arrow) to bring it back, or right-click it to quit.</>
-            : data.mode === "tray" ? <>Running in the <b>system tray</b>: look for the green <b>K</b> icon (it may be under the <b>^</b> overflow arrow). Click it to open KPL; right-click for more.</>
-            : <>Running in a <b>console window</b>. Closing that window stops KPL. The Desktop shortcut starts it in the system tray instead.</>}
+          {data.window ? <>Running in <b>its own window</b>. Closing the window keeps KiLO running in the <b>system tray</b>: click the green <b>K</b> icon (it may be under the <b>^</b> overflow arrow) to bring it back, or right-click it to quit.</>
+            : data.mode === "tray" ? <>Running in the <b>system tray</b>: look for the green <b>K</b> icon (it may be under the <b>^</b> overflow arrow). Click it to open KiLO; right-click for more.</>
+            : <>Running in a <b>console window</b>. Closing that window stops KiLO. The Desktop shortcut starts it in the system tray instead.</>}
         </div>
         {data.windows && (
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={data.autostart} disabled={auto.isPending} onChange={(e) => auto.mutate(e.target.checked)} />
-            Start KPL in the tray when I sign in to Windows
+            Start KiLO in the tray when I sign in to Windows
           </label>
         )}
         <div className="flex items-center gap-2">
           <Button variant="danger" size="sm" icon={<Power className="size-3.5" />} disabled={!data.can_quit} loading={quit.isPending}
-            onClick={() => confirm("Stop the KPL server? This page will stop working until you start KPL again.") && quit.mutate()}>Quit KPL</Button>
+            onClick={() => confirm("Stop the KiLO server? This page will stop working until you start KiLO again.") && quit.mutate()}>Quit KiLO</Button>
           <span className="truncate text-xs text-zinc-500" title={data.log}>Log: {data.log}</span>
         </div>
         <ErrorBox error={auto.error || quit.error} />
@@ -193,7 +193,7 @@ function LibraryCard() {
   return (
     <Card title={<span className="flex items-center gap-2">Library {l.git && <GitBranch className="size-3.5 text-zinc-400" />}</span>} className="lg:col-span-2"
       actions={<Button size="sm" variant="primary" icon={<ArrowRightLeft className="size-3.5" />} onClick={() => setOpen(true)}>Switch library…</Button>}>
-      <div className="text-sm font-medium">{l.name ?? "KPL"} <span className="font-normal text-zinc-500">· {l.parts} parts · {l.symbol_libs} symbol libs · {l.footprints} footprints</span></div>
+      <div className="text-sm font-medium">{l.name ?? "Library"} <span className="font-normal text-zinc-500">· {l.parts} parts · {l.symbol_libs} symbol libs · {l.footprints} footprints</span></div>
       <div className="font-mono text-xs text-zinc-500">{l.path}</div>
       {data.locked_by && <div className="mt-2 text-xs text-amber-600">Pinned by the <code>{data.locked_by}</code> environment variable.</div>}
       {!!data.recent.length && <div className="mt-2 text-xs text-zinc-500">Also used here: {data.recent.map((r) => r.path.split(/[\\/]/).pop()).join(", ")}</div>}

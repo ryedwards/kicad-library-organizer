@@ -1,4 +1,4 @@
-from kpl import distipick as d
+from kilo import distipick as d
 
 
 def test_parsers():

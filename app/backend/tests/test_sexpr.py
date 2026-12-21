@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from kpl.kicad.sexpr import Doc, parse, dumps, Sym
-from kpl.kicad.symbols import SymbolLib
-from kpl.kicad.footprints import Footprint
+from kilo.kicad.sexpr import Doc, parse, dumps, Sym
+from kilo.kicad.symbols import SymbolLib
+from kilo.kicad.footprints import Footprint
 
 GITHUB = Path("C:/github")
 FILES = [p for pat in ("budget*/**/*.kicad_sym", "budget*/**/*.kicad_mod", "budget*/**/*.kicad_sch")

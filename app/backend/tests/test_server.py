@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from kpl import config, server
+from kilo import config, server
 
 
 @pytest.fixture
@@ -15,7 +15,7 @@ def client():
 def test_ping(client):
     r = client.get("/api/ping")
     assert r.status_code == 200
-    assert r.json() == {"app": "kpl", "lib_dir": str(config.LIB_DIR)}
+    assert r.json() == {"app": "kilo", "lib_dir": str(config.LIB_DIR)}
 
 
 def test_lists_are_json(client):
@@ -50,15 +50,15 @@ def test_wrong_method_is_json(client):
 
 @pytest.mark.parametrize("url", ["/api/app/quit", "/api/library/switch", "/api/library/clone",
                                  "/api/library/browse", "/api/app/shortcuts"])
-def test_app_control_needs_kpl_header(client, url):
+def test_app_control_needs_kilo_header(client, url):
     # without the custom header a browser would send this cross-site without a preflight
     r = client.post(url, json={"path": "x", "url": "x"})
     assert r.status_code == 403
-    assert r.json() == {"detail": "missing X-KPL header"}
+    assert r.json() == {"detail": "missing X-KiLO header"}
 
 
 def test_switch_rejects_non_library(client, tmp_path):
-    r = client.post("/api/library/switch", json={"path": str(tmp_path)}, headers={"X-KPL": "1"})
+    r = client.post("/api/library/switch", json={"path": str(tmp_path)}, headers={"X-KiLO": "1"})
     assert r.status_code == 400
     assert "symbols/" in r.json()["detail"]
 
@@ -73,7 +73,7 @@ def test_library_check(client, tmp_path):
 
 
 def test_clone_rejects_option_like_url(client):
-    r = client.post("/api/library/clone", json={"url": "--upload-pack=evil"}, headers={"X-KPL": "1"})
+    r = client.post("/api/library/clone", json={"url": "--upload-pack=evil"}, headers={"X-KiLO": "1"})
     assert r.status_code == 400
 
 

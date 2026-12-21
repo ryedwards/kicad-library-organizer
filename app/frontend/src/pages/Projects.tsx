@@ -10,7 +10,7 @@ export default function Projects() {
   const { data: projects, isLoading } = useQuery({ queryKey: ["projects"], queryFn: () => api.get<any[]>("/api/projects") });
   const [sel, setSel] = useState<string | null>(null);
   return (
-    <Page title="Projects & BOM" subtitle="KPL compliance, live-priced BOMs, JLC exports and safe re-linking to KPL parts">
+    <Page title="Projects & BOM" subtitle="Library compliance, live-priced BOMs, JLC exports and safe re-linking to library parts">
       {isLoading ? <Spinner /> : !projects?.length ? <Empty icon={<FolderKanban className="size-8" />} title="No KiCad projects found" /> : (
         <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
           <div className="space-y-1">
@@ -34,7 +34,7 @@ function ProjectView({ name }: { name: string }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <Tabs value={tab} onChange={setTab} tabs={[{ id: "audit", label: "KPL compliance" }, { id: "bom", label: "BOM & cost" }, { id: "relink", label: "Re-link to KPL" }]} />
+        <Tabs value={tab} onChange={setTab} tabs={[{ id: "audit", label: "Library compliance" }, { id: "bom", label: "BOM & cost" }, { id: "relink", label: "Re-link to library" }]} />
         <div className="flex gap-2">
           <a href={`/api/projects/${enc(name)}/jlc-bom.csv`}><Button size="sm" icon={<Download className="size-3.5" />}>JLC BOM</Button></a>
           <a href={`/api/projects/${enc(name)}/jlc-cpl.csv`}><Button size="sm" icon={<Download className="size-3.5" />}>JLC CPL</Button></a>
@@ -60,7 +60,7 @@ function Audit({ name }: { name: string }) {
           <div className="bg-sky-400" style={{ width: `${(100 * data.matchable) / total}%` }} />
           <div className="bg-red-400" style={{ width: `${(100 * data.orphan) / total}%` }} />
         </div>
-        <div className="flex gap-1.5 text-xs"><Badge tone="emerald">{data.kpl} KPL</Badge><Badge tone="sky">{data.matchable} matchable</Badge><Badge tone="red">{data.orphan} orphan</Badge></div>
+        <div className="flex gap-1.5 text-xs"><Badge tone="emerald">{data.kpl} in library</Badge><Badge tone="sky">{data.matchable} matchable</Badge><Badge tone="red">{data.orphan} orphan</Badge></div>
       </div>
       <div className="scroll-thin max-h-[60vh] overflow-auto">
         <table className="w-full text-xs">
@@ -70,7 +70,7 @@ function Audit({ name }: { name: string }) {
               <tr key={r.ref} className="border-t border-zinc-100 dark:border-zinc-800">
                 <td className="py-1 font-mono">{r.ref}</td><td className="text-zinc-500">{r.lib_id}</td><td>{r.value}</td>
                 <td>{r.mpn} <span className="text-zinc-500">{r.lcsc}</span></td>
-                <td>{r.status === "kpl" ? <Badge tone="emerald">KPL</Badge> : r.status === "matchable" ? <Link to={`/parts/${r.ipn}`}><Badge tone="sky">→ {r.ipn}</Badge></Link> : <Badge tone="red">orphan</Badge>}</td>
+                <td>{r.status === "kpl" ? <Badge tone="emerald">library</Badge> : r.status === "matchable" ? <Link to={`/parts/${r.ipn}`}><Badge tone="sky">→ {r.ipn}</Badge></Link> : <Badge tone="red">orphan</Badge>}</td>
               </tr>
             ))}
           </tbody>
@@ -101,7 +101,7 @@ function Bom({ name }: { name: string }) {
                 {data.lines.map((l: any, i: number) => (
                   <tr key={i} className="border-t border-zinc-100 align-top dark:border-zinc-800">
                     <td className="py-1 tabular-nums">{l.qty}</td>
-                    <td>{l.ipn ? <Link className="font-mono text-emerald-600 hover:underline" to={`/parts/${l.ipn}`}>{l.ipn}</Link> : <Badge tone="red">not KPL</Badge>}</td>
+                    <td>{l.ipn ? <Link className="font-mono text-emerald-600 hover:underline" to={`/parts/${l.ipn}`}>{l.ipn}</Link> : <Badge tone="red">not in library</Badge>}</td>
                     <td className="max-w-48 truncate" title={l.refs.join(", ")}>{l.refs.join(", ")}</td>
                     <td>{l.value}</td><td>{l.mpn}</td>
                     <td className="font-mono">{l.lcsc}{l.jlc_type === "Basic" && <Badge tone="emerald" className="ml-1">B</Badge>}</td>
@@ -122,12 +122,12 @@ function Relink({ name }: { name: string }) {
   const apply = useMutation({ mutationFn: () => api.post<any>(`/api/projects/${enc(name)}/relink`), onSuccess: () => refetch() });
   if (isLoading || !data) return <Spinner />;
   return (
-    <Card title="Re-link instances to KPL parts" actions={<Button size="sm" variant="primary" icon={<Link2 className="size-3.5" />} disabled={!data.safe} loading={apply.isPending}
+    <Card title="Re-link instances to library parts" actions={<Button size="sm" variant="primary" icon={<Link2 className="size-3.5" />} disabled={!data.safe} loading={apply.isPending}
       onClick={() => confirm(`Rewrite ${data.safe} symbol instance(s) in ${name}'s schematics? Close the schematic in KiCad first; commit your project before running.`) && apply.mutate()}>Apply {data.safe} safe changes</Button>}>
-      <p className="mb-3 text-xs text-zinc-500">Only instances whose KPL symbol has identical pin positions are rewritten automatically (wires stay connected). Others are listed for KiCad's <i>Change Symbol</i>.</p>
+      <p className="mb-3 text-xs text-zinc-500">Only instances whose library symbol has identical pin positions are rewritten automatically (wires stay connected). Others are listed for KiCad's <i>Change Symbol</i>.</p>
       <ErrorBox error={apply.error} />
       {apply.data && <div className="mb-2 text-sm text-emerald-600">Applied {apply.data.applied} changes.</div>}
-      {!data.changes.length ? <div className="text-sm text-zinc-500">Nothing to re-link: no instances match KPL parts by MPN/LCSC yet.</div> : (
+      {!data.changes.length ? <div className="text-sm text-zinc-500">Nothing to re-link: no instances match library parts by MPN/LCSC yet.</div> : (
         <table className="w-full text-xs">
           <thead className="text-left text-zinc-500"><tr><th className="py-1">Ref</th><th>From</th><th>To</th><th>Mode</th></tr></thead>
           <tbody>{data.changes.map((c: any) => (

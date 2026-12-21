@@ -1,4 +1,4 @@
-from kpl.tidy import plan_symbol
+from kilo.tidy import plan_symbol
 
 
 def test_slots_aliases_and_noise():

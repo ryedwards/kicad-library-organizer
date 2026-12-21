@@ -96,7 +96,7 @@ export function KicadBrowser({ kind, ipn, suggestions, initialQuery = "", title,
             <div className="scroll-thin min-h-0 flex-1 overflow-auto px-1 pb-2 text-sm">
               {!!suggestions?.length && <LibRow active={lib === SUGGESTED} onClick={() => setLib(SUGGESTED)} icon={<Sparkles className="size-3.5 text-amber-500" />} label="Suggested" count={suggestions.length} />}
               <LibRow active={lib === ALL} onClick={() => setLib(ALL)} icon={<Search className="size-3.5" />} label="Search all libraries" />
-              {kind === "footprint" && <LibRow active={lib === KPL} onClick={() => setLib(KPL)} icon={<Star className="size-3.5 text-emerald-500" />} label="Already in KPL" />}
+              {kind === "footprint" && <LibRow active={lib === KPL} onClick={() => setLib(KPL)} icon={<Star className="size-3.5 text-emerald-500" />} label="Already in the library" />}
               <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
               {libs.isLoading ? <Spinner /> : shownLibs.map((l) => (
                 <LibRow key={l.lib} active={lib === l.lib} onClick={() => setLib(l.lib)} label={l.lib} count={l.count} />
@@ -130,7 +130,7 @@ export function KicadBrowser({ kind, ipn, suggestions, initialQuery = "", title,
           </div>
         </div>
         <div className="flex items-center gap-3 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
-          <div className="min-w-0 flex-1 truncate font-mono text-sm">{sel ? `${sel.source === "kpl" ? "KPL " : ""}${sel.ref}` : ""}</div>
+          <div className="min-w-0 flex-1 truncate font-mono text-sm">{sel ? `${sel.source === "kpl" ? "library: " : ""}${sel.ref}` : ""}</div>
           {error ? <span className="max-w-md truncate text-sm text-red-500">{String((error as Error).message ?? error)}</span> : null}
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button variant="primary" icon={<CheckCircle2 className="size-4" />} disabled={!sel} loading={busy} onClick={() => sel && onPick(sel)}>
@@ -206,7 +206,7 @@ function FootprintPreview({ item, ipn }: { item: BrowserItem; ipn?: string }) {
         {view === "2d" ? <SvgView url={kpl ? urls.footprintSvg(item.ref) : urls.stockFootprintSvg(item.lib, item.name)} className="h-80 w-full" />
           : <img key={item.ref + view} src={kpl ? urls.footprint3d(item.ref, view) : `/api/kicad-lib/footprint3d.png?lib=${enc(item.lib)}&name=${enc(item.name)}&side=${view}`} className="h-80 object-contain" alt="3D" />}
       </div>
-      {kpl ? <div className="text-sm text-zinc-500">Footprint already in the KPL library.</div> : d.isLoading ? <Spinner /> : d.data && (
+      {kpl ? <div className="text-sm text-zinc-500">Footprint already in the library.</div> : d.isLoading ? <Spinner /> : d.data && (
         <div className="space-y-2 text-sm">
           <div className="font-mono font-semibold">{d.data.ref}</div>
           {d.data.description && <div className="text-zinc-600 dark:text-zinc-300">{d.data.description}</div>}

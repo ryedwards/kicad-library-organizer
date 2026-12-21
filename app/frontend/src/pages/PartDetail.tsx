@@ -141,7 +141,7 @@ function PartDetailView({ ipn }: { ipn: string }) {
         </Card>
         <Card title={<span className="flex items-center gap-2">Footprint {p.footprint && <span className="font-mono text-xs font-normal text-zinc-500">{p.footprint_ref}</span>}</span>}>
           {p.footprint ? <SvgView url={urls.footprintSvg(p.footprint_ref)} className="h-72" /> : (
-            <MissingBox text={p.footprint_ref ? `${p.footprint_ref} is not in KPL` : "No footprint assigned"}>
+            <MissingBox text={p.footprint_ref ? `${p.footprint_ref} is not in the library` : "No footprint assigned"}>
               <FootprintPicker ipn={p.ipn} onDone={refresh} />
             </MissingBox>
           )}
@@ -555,7 +555,7 @@ function FootprintPicker({ ipn, onDone, compact }: { ipn: string; onDone: () => 
     <>
       <Button size="sm" variant={compact ? "ghost" : "secondary"} icon={<Search className="size-3.5" />} onClick={() => setOpen(true)}>{compact ? "Change" : "Pick footprint"}</Button>
       {open && (sug.isLoading ? <div data-kpl-modal className="fixed inset-0 z-50 grid place-items-center bg-black/40"><Spinner label="Finding KiCad footprints that fit…" /></div> : (
-        <KicadBrowser kind="footprint" ipn={ipn} title={`KiCad footprint for ${ipn}`} pickLabel="Use this footprint (copies it + 3D into KPL)"
+        <KicadBrowser kind="footprint" ipn={ipn} title={`KiCad footprint for ${ipn}`} pickLabel="Use this footprint (copies it + 3D into the library)"
           suggestions={sug.data} busy={set.isPending} error={set.error} onClose={() => setOpen(false)} onPick={(it) => set.mutate(it)} />
       ))}
     </>

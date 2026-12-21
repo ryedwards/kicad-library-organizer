@@ -24,7 +24,7 @@ export default function ImportInbox() {
     (!q || [c.title, c.lib_id, c.value, c.footprint, ...Object.values(c.fields)].join(" ").toLowerCase().includes(q.toLowerCase()))), [data, status, q]);
   const counts = (s: string) => (data ?? []).filter((c) => c.status === s).length;
   return (
-    <Page title="Import Inbox" subtitle="Parts harvested from your existing KiCad designs, grouped by MPN → LCSC → value+footprint. Accept to turn them into atomic KPL parts."
+    <Page title="Import Inbox" subtitle="Parts harvested from your existing KiCad designs, grouped by MPN → LCSC → value+footprint. Accept to turn them into atomic library parts."
       actions={<>
         <Input placeholder="Projects root (default: parent of this repo)" value={root} onChange={(e) => setRoot(e.target.value)} className="w-72" />
         <Button icon={<RefreshCw className="size-4" />} loading={scan.isPending} onClick={() => scan.mutate()}>Scan designs</Button>
@@ -35,7 +35,7 @@ export default function ImportInbox() {
       <div className="mb-3 flex items-center gap-3">
         <Tabs value={status} onChange={setStatus} tabs={[
           { id: "new", label: `To review (${counts("new")})` }, { id: "accepted", label: `Accepted (${counts("accepted")})` },
-          { id: "in_library", label: `Already in KPL (${counts("in_library")})` }, { id: "rejected", label: `Rejected (${counts("rejected")})` }, { id: "all", label: "All" }]} />
+          { id: "in_library", label: `Already in the library (${counts("in_library")})` }, { id: "rejected", label: `Rejected (${counts("rejected")})` }, { id: "all", label: "All" }]} />
         <Input placeholder="Filter…" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
       </div>
       {isLoading ? <Spinner /> : !data?.length ? (

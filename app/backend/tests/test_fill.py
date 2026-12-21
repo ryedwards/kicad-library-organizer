@@ -1,5 +1,5 @@
-from kpl import fill
-from kpl.suppliers.base import SupplierPart
+from kilo import fill
+from kilo.suppliers.base import SupplierPart
 
 
 def test_looks_like_mpn():

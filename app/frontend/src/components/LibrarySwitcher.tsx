@@ -13,9 +13,9 @@ export type SwitchResult = { switched: boolean; relaunching: boolean; library: L
 
 export const useLibrary = () => useQuery({ queryKey: ["library"], queryFn: () => api.get<LibState>("/api/library") });
 
-/** POST with the X-KPL header (the server refuses state-changing app calls from other web pages without it). */
+/** POST with the X-KiLO header (the server refuses state-changing app calls from other web pages without it). */
 export async function kplPost<T>(url: string, body?: unknown): Promise<T> {
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-KPL": "1" }, body: JSON.stringify(body ?? {}) });
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-KiLO": "1" }, body: JSON.stringify(body ?? {}) });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText);
   return r.json();
 }
@@ -67,13 +67,13 @@ export function SwitchingNotice({ r }: { r: SwitchResult }) {
     <div className="space-y-3 text-sm">
       <div className="flex items-center gap-2 font-medium">
         {r.relaunching ? <Loader2 className="size-4 animate-spin text-emerald-600" /> : <CheckCircle2 className="size-4 text-emerald-500" />}
-        {r.relaunching ? `Restarting KPL on ${folderName(r.library.path)}…` : `Saved. Restart KPL to open ${folderName(r.library.path)}.`}
+        {r.relaunching ? `Restarting KiLO on ${folderName(r.library.path)}…` : `Saved. Restart KiLO to open ${folderName(r.library.path)}.`}
       </div>
-      {r.kicad?.error && <div className="text-red-500">KiCad wasn't updated: {r.kicad.error}. Use Connect KPL on the Settings page.</div>}
+      {r.kicad?.error && <div className="text-red-500">KiCad wasn't updated: {r.kicad.error}. Use Connect to KiCad on the Settings page.</div>}
       {r.kicad && !r.kicad.error && (
         <div className="text-zinc-500">KiCad now points at this library (backup saved).{r.kicad.running && " KiCad is running: restart it to pick up the change."}</div>
       )}
-      {!r.kicad && <div className="text-zinc-500">KiCad isn't connected to KPL, so it wasn't changed.</div>}
+      {!r.kicad && <div className="text-zinc-500">KiCad isn't connected to KiLO, so it wasn't changed.</div>}
     </div>
   );
 }
@@ -135,7 +135,7 @@ export function LibraryDialog({ onClose }: { onClose: () => void }) {
             )}
             {locked && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
-                The <code>{locked}</code> environment variable pins the library, so it can't be switched here. Remove the variable and restart KPL.
+                The <code>{locked}</code> environment variable pins the library, so it can't be switched here. Remove the variable and restart KiLO.
               </div>
             )}
             {!!data?.recent.length && (
@@ -179,7 +179,7 @@ export function LibraryDialog({ onClose }: { onClose: () => void }) {
             <ErrorBox error={sw.error || browse.error || forget.error} />
             <p className="text-xs text-zinc-500">
               A library is a folder (usually a git clone) with <code>symbols/</code>, <code>footprints/</code> and <code>3dmodels/</code>.
-              Switching restarts KPL on the new library. If KiCad is connected to KPL, it's re-pointed too (backup saved first), so restart KiCad afterwards.
+              Switching restarts KiLO on the new library. If KiCad is connected to KiLO, it's re-pointed too (backup saved first), so restart KiCad afterwards.
               The choice is saved for this computer only.
             </p>
           </div>

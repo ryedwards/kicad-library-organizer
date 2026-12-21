@@ -32,7 +32,7 @@ export default function BlocksPage() {
           <Input placeholder="Description" value={desc} onChange={(e) => setDesc(e.target.value)} className="w-80" />
           <Button variant="primary" icon={<Plus className="size-4" />} disabled={!sheet || !name} loading={create.isPending} onClick={() => create.mutate()}>Create</Button>
         </div>
-        <p className="mt-2 text-xs text-zinc-500">Tip: put the circuit you want to reuse on its own hierarchical sheet. Blocks that still use non-KPL symbols are flagged below.</p>
+        <p className="mt-2 text-xs text-zinc-500">Tip: put the circuit you want to reuse on its own hierarchical sheet. Blocks that still use symbols from outside the library are flagged below.</p>
         <ErrorBox error={create.error} />
       </Card>
       {isLoading ? <Spinner /> : !data?.length ? <Empty icon={<Blocks className="size-8" />} title="No design blocks yet" /> : (
@@ -41,7 +41,7 @@ export default function BlocksPage() {
             <Card key={b.lib + b.name} title={b.name} actions={<Badge>{b.symbols} symbols</Badge>}>
               <SvgView url={`/api/blocks/${enc(b.lib)}/${enc(b.name)}.svg`} className="h-56" />
               <div className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{b.description}</div>
-              {b.non_kpl.length > 0 && <div className="mt-2 text-xs text-amber-600">Non-KPL symbols: {b.non_kpl.join(", ")}</div>}
+              {b.non_kpl.length > 0 && <div className="mt-2 text-xs text-amber-600">Symbols not in the library: {b.non_kpl.join(", ")}</div>}
             </Card>
           ))}
         </div>

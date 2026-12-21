@@ -1,4 +1,4 @@
-from kpl.cad_sources.stock import transfer_placement
+from kilo.cad_sources.stock import transfer_placement
 
 
 def test_shift_only():
