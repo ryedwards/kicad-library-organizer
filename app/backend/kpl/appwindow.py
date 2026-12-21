@@ -46,14 +46,64 @@ def _load_state() -> dict:
         return {}
 
 
+MIN_W, MIN_H = 960, 640
+
+
+def _screens() -> list[tuple[float, float, float, float]]:
+    """Monitor rectangles (x, y, w, h). Each comes both as reported and divided by its scale factor, so
+    a position counts as on screen whichever unit pywebview hands back."""
+    try:
+        import webview
+        out = []
+        for s in webview.screens:
+            sc = float(getattr(s, "scale", 1.0) or 1.0)
+            w, h = float(s.width), float(s.height)
+            out.append((float(s.x), float(s.y), w, h))
+            if sc != 1.0:
+                out.append((s.x / sc, s.y / sc, w / sc, h / sc))
+        return out
+    except Exception:  # noqa: BLE001 - no screen info: assume the primary monitor at the origin
+        return [(0.0, 0.0, 1920.0, 1080.0)]
+
+
+def _usable(x, y, w, h) -> bool:
+    """Is this a real window rectangle a person can see and grab, not a minimized window's leftovers?
+    Windows parks a minimized window at -32000,-32000 with a tiny title-bar size."""
+    if not all(isinstance(v, (int, float)) for v in (x, y, w, h)):
+        return False
+    if w < MIN_W * 0.75 or h < MIN_H * 0.75:
+        return False
+    # some of the title bar must be on a monitor, or the window can't be dragged back
+    px, py = x + min(w / 2, 200), y + 15
+    return any(sx <= px < sx + sw and sy <= py < sy + sh for sx, sy, sw, sh in _screens())
+
+
+def _minimized(win) -> bool:
+    try:
+        return bool(ctypes.windll.user32.IsIconic(int(win.native.Handle.ToInt64())))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _save_state(win) -> None:
     try:
         d = _load_state()
-        if not d.get("maximized"):
-            d.update(width=win.width, height=win.height, x=win.x, y=win.y)
+        geo = dict(width=win.width, height=win.height, x=win.x, y=win.y)
+        if not d.get("maximized") and not _minimized(win) and _usable(geo["x"], geo["y"], geo["width"], geo["height"]):
+            d.update(geo)
         STATE.write_text(json.dumps(d), encoding="utf-8")
     except Exception:  # noqa: BLE001 - never let this break closing
         log.exception("couldn't save window position")
+
+
+def _restore_geometry(st: dict) -> dict:
+    """Size and position from the last run, or the defaults (Windows places it) if they're unusable."""
+    geo = {k: st[k] for k in ("width", "height", "x", "y") if isinstance(st.get(k), (int, float))}
+    if len(geo) == 4 and _usable(geo["x"], geo["y"], geo["width"], geo["height"]):
+        return {k: int(v) for k, v in geo.items()}
+    if geo:
+        log.info("ignoring saved window position %s: off screen or too small", geo)
+    return {"width": 1440, "height": 920}
 
 
 def _set_flag(**kw) -> None:
@@ -71,6 +121,9 @@ def show() -> bool:
         return False
     _window.show()
     _window.restore()
+    if not _usable(_window.x, _window.y, _window.width, _window.height):  # e.g. restored to off screen
+        _window.resize(1440, 920)
+        _window.move(80, 60)
     _window.on_top = True  # reliable way to come to the front past Windows' focus rules
     _window.on_top = False
     return True
@@ -102,10 +155,8 @@ def run(url: str, hidden: bool = False, on_first_hide=None) -> None:
     webview.settings["ALLOW_DOWNLOADS"] = True  # JLC BOM/CPL exports -> Save As dialog
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # datasheets, GitHub links
     st = _load_state()
-    geo = {k: st[k] for k in ("width", "height", "x", "y") if isinstance(st.get(k), int)}
-    geo.setdefault("width", 1440)
-    geo.setdefault("height", 920)
-    win = webview.create_window(APP, url, min_size=(960, 640), hidden=hidden, maximized=bool(st.get("maximized")),
+    geo = _restore_geometry(st)
+    win = webview.create_window(APP, url, min_size=(MIN_W, MIN_H), hidden=hidden, maximized=bool(st.get("maximized")),
                                 text_select=True, background_color="#18181b", **geo)
     _window = win
     told = {"hidden": bool(st.get("told_hidden"))}
