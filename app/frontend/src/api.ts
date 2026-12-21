@@ -13,6 +13,8 @@ export type Part = {
   footprint: null | { ref: string; pads: number; pad_numbers: string[]; courtyard: boolean; courtyard_ok?: boolean | null; fab: boolean; silk: boolean; attr: string[]; descr: string };
   models: Model[];
   issues: Issue[];
+  /** checks this part waives (e.g. no_3d on a mounting hole): no penalty, no badge */
+  ignored?: Issue[];
   score: number;
   in_bom: boolean;
   missing: Record<string, Severity>;

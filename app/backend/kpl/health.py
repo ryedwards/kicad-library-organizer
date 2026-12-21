@@ -16,6 +16,14 @@ if TYPE_CHECKING:
 
 PENALTY = {"error": 25, "warn": 8, "info": 2}
 
+# Symbol property listing the checks a part waives, e.g. "no_3d" on a mounting hole that has no body.
+# Stored in the library, so a waiver is shared with everyone who uses it.
+IGNORE_FIELD = "KPL_Ignore"
+
+
+def ignored_codes(fields: dict) -> list[str]:
+    return [c for c in re.split(r"[\s,;]+", fields.get(IGNORE_FIELD) or "") if c]
+
 
 _CHIP = r"(01005|0201|0402|0603|0805|1206|1210|1812|2010|2512)"
 # MPN families that encode the imperial chip size right after the series prefix (Yageo, Vishay, Stackpole, Samsung-less)
@@ -104,6 +112,15 @@ def _issue(p: "Part", code: str, sev: str, area: str, msg: str) -> None:
 
 
 def evaluate(p: "Part", lib: "Library") -> None:
+    """Run the checks. Waived ones move to p.ignored: no score penalty, no badge, not counted as missing."""
+    _evaluate(p, lib)
+    waived = set(ignored_codes(p.fields))
+    p.ignored = [i for i in p.issues if i["code"] in waived]
+    p.issues = [i for i in p.issues if i["code"] not in waived]
+    p.score = max(0, 100 - sum(PENALTY[i["severity"]] for i in p.issues))
+
+
+def _evaluate(p: "Part", lib: "Library") -> None:
     p.issues = []
     f = p.fields
     kpl_fp_libs = set(lib.footprint_libs())
@@ -166,7 +183,6 @@ def evaluate(p: "Part", lib: "Library") -> None:
         _issue(p, "value_mismatch", "error", "data", vc)
 
     if not p.in_bom:  # mounting holes, fiducials, test points: nothing to buy
-        p.score = max(0, 100 - sum(PENALTY[i["severity"]] for i in p.issues))
         return
 
     # ---- data
@@ -190,8 +206,6 @@ def evaluate(p: "Part", lib: "Library") -> None:
     lc = f.get("Lifecycle", "").lower()
     if any(w in lc for w in ("obsolete", "nrnd", "not recommended", "discontinued", "last time")):
         _issue(p, "lifecycle", "warn", "supplier", f"Lifecycle: {f['Lifecycle']}")
-
-    p.score = max(0, 100 - sum(PENALTY[i["severity"]] for i in p.issues))
 
 
 def missing_areas(p: "Part") -> dict[str, str]:
@@ -217,6 +231,7 @@ def summary(parts: list["Part"]) -> dict:
         "clean": sum(1 for p in parts if not any(i["severity"] != "info" for i in p.issues)),
         "with_errors": sum(1 for p in parts if any(i["severity"] == "error" for i in p.issues)),
         "issue_counts": dict(sorted(counts.items(), key=lambda kv: -kv[1])),
+        "ignored": sum(len(getattr(p, "ignored", [])) for p in parts),
         "missing": {
             "footprint": sum(1 for p in parts if any(i["code"] in ("no_footprint", "footprint_missing", "footprint_external") for i in p.issues)),
             "3d": sum(1 for p in parts if any(i["area"] == "3d" and i["severity"] == "error" for i in p.issues)),

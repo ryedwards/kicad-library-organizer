@@ -26,6 +26,7 @@ class Part:
     footprint: dict | None = None  # summary of resolved KPL footprint
     models: list[dict] = field(default_factory=list)
     issues: list[dict] = field(default_factory=list)
+    ignored: list[dict] = field(default_factory=list)  # checks this part waives (health.IGNORE_FIELD)
     score: int = 100
     in_bom: bool = True
 

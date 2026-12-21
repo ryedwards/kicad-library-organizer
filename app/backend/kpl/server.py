@@ -327,6 +327,22 @@ def update_fields(ipn: str, fields: dict = Body(...)):
     return part_detail(ipn)
 
 
+@app.put("/api/parts/{ipn}/ignore/{code}")
+def ignore_check(ipn: str, code: str, body: dict = Body(default={})):
+    """Waive (ignore: true) or restore (false) one health check for this part, e.g. no_3d on a mounting hole."""
+    lib = get_library()
+    p = lib.part(ipn)
+    if not p:
+        raise HTTPException(404, ipn)
+    if code not in health.FIX or code == "duplicate":
+        raise HTTPException(400, f"'{code}' isn't a check that can be ignored")
+    codes = [c for c in health.ignored_codes(p.fields) if c != code]
+    if body.get("ignore", True):
+        codes.append(code)
+    lib.update_fields(ipn, {health.IGNORE_FIELD: ", ".join(codes) if codes else None})
+    return part_detail(ipn)
+
+
 @app.delete("/api/parts/{ipn}")
 def delete_part(ipn: str):
     try:

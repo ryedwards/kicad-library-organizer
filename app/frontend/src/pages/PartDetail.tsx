@@ -12,7 +12,7 @@ import { FindFill } from "../components/FindFill";
 
 const FIELD_ORDER = ["Value", "MPN", "Manufacturer", "Description", "Datasheet", "Package", "LCSC", "JLC_Type", "DigiKey_PN",
   "Mouser_PN", "Lifecycle", "RoHS", "Alt1_MPN", "Alt1_Manufacturer", "Source", "ki_keywords"];
-const READONLY = new Set(["Reference", "Footprint", "IPN", "ki_fp_filters"]);
+const READONLY = new Set(["Reference", "Footprint", "IPN", "ki_fp_filters", "KPL_Ignore"]);
 
 /** Ordered IPN list for prev/next: the filtered Parts table the user came from, else all parts. */
 export function usePartNav(ipn: string) {
@@ -61,6 +61,11 @@ function PartDetailView({ ipn }: { ipn: string }) {
     mutationFn: () => api.del(`/api/parts/${enc(ipn)}`),
     onSuccess: () => { refresh(); nav("/parts"); },
   });
+  const ignore = useMutation({
+    mutationFn: ({ code, on }: { code: string; on: boolean }) => api.put(`/api/parts/${enc(ipn)}/ignore/${enc(code)}`, { ignore: on }),
+    onSuccess: refresh,
+  });
+  const no3dIgnored = !!p?.ignored?.some((i) => i.code === "no_3d");
   const fix3d = useMutation({ mutationFn: (force: boolean = false) => api.post(`/api/parts/${enc(ipn)}/model`, { source: "lcsc", force }), onSuccess: refresh });
   // 409: LCSC's pads don't line up with ours, but the model can still be attached and checked in the 3D view
   const canForce3d = fix3d.error instanceof ApiError && fix3d.error.status === 409;
@@ -147,6 +152,14 @@ function PartDetailView({ ipn }: { ipn: string }) {
             view3d === "interactive" && modelFile ? <StepViewer url={urls.model(modelFile)} className="h-72" /> :
               <img src={urls.footprint3d(p.footprint_ref, view3d, p.models.map((m) => m.offset.join() + m.rotate.join()).join())} className="mx-auto h-72 object-contain" alt="3D render" />
           ) : (
+            no3dIgnored ? (
+              <div className="flex h-72 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-zinc-300 p-4 text-center dark:border-zinc-700">
+                <Box className="size-8 text-zinc-400" />
+                <div className="text-sm text-zinc-500">No 3D model: not needed for this part</div>
+                <button className="text-xs text-emerald-600 hover:underline" disabled={ignore.isPending}
+                  onClick={() => ignore.mutate({ code: "no_3d", on: false })}>it does need one</button>
+              </div>
+            ) :
             <MissingBox text="No 3D model">
               <div className="flex flex-wrap justify-center gap-2">
                 {p.fields.LCSC && <Button size="sm" icon={<Wand2 className="size-3.5" />} loading={fix3d.isPending && !fix3d.variables} onClick={() => fix3d.mutate(false)}>Fetch from LCSC</Button>}
@@ -154,6 +167,9 @@ function PartDetailView({ ipn }: { ipn: string }) {
               </div>
               <ErrorBox error={fix3d.error} />
               {canForce3d && <Button size="sm" loading={fix3d.isPending && fix3d.variables} onClick={() => fix3d.mutate(true)}>Attach LCSC's model anyway</Button>}
+              <button className="text-xs text-zinc-500 hover:text-zinc-700 hover:underline dark:hover:text-zinc-300" disabled={ignore.isPending}
+                title="For mounting holes, fiducials, test points, logos... Stops counting it as missing (saved in the library)."
+                onClick={() => ignore.mutate({ code: "no_3d", on: true })}>This part doesn't need a 3D model</button>
             </MissingBox>
           )}
           {p.models.length > 0 && <ModelAdjust key={p.models[0].path} p={p} onDone={refresh} />}
@@ -194,12 +210,30 @@ function PartDetailView({ ipn }: { ipn: string }) {
             {p.issues.length === 0 ? <div className="flex items-center gap-2 text-sm text-emerald-600"><SevIcon s="ok" /> All checks pass</div> : (
               <ul className="space-y-1.5">
                 {p.issues.map((i, n) => (
-                  <li key={n} className="flex items-start gap-2 text-sm"><SevIcon s={i.severity} className="mt-0.5 size-4 shrink-0" />
-                    <div><div>{i.message}</div>{i.hint && <div className="text-xs text-zinc-500">{i.hint}</div>}
+                  <li key={n} className="group flex items-start gap-2 text-sm"><SevIcon s={i.severity} className="mt-0.5 size-4 shrink-0" />
+                    <div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><span>{i.message}</span>
+                      {i.code !== "duplicate" && <button className="shrink-0 text-xs text-zinc-400 hover:text-zinc-700 hover:underline dark:hover:text-zinc-200"
+                        title="Doesn't apply to this part: stop flagging it (saved in the library, so everyone sees the same)"
+                        disabled={ignore.isPending} onClick={() => ignore.mutate({ code: i.code, on: true })}>ignore</button>}</div>
+                      {i.hint && <div className="text-xs text-zinc-500">{i.hint}</div>}
                       {i.action === "courtyard" && <CourtyardFix p={p} onDone={refresh} />}
                       {i.action === "merge" && i.group && <Link to={`/duplicates?ipns=${i.group.map(enc).join(",")}`} className="text-xs font-medium text-emerald-600 hover:underline">Resolve merge →</Link>}</div></li>
                 ))}
               </ul>
+            )}
+          {!!p.ignored?.length && (
+              <div className="mt-3 border-t border-zinc-200 pt-2 text-xs text-zinc-500 dark:border-zinc-800">
+                <div className="mb-1 font-medium">Ignored for this part</div>
+                <ul className="space-y-1">
+                  {p.ignored.map((i) => (
+                    <li key={i.code} className="flex items-center justify-between gap-2">
+                      <span className="line-through decoration-zinc-400/60">{i.message}</span>
+                      <button className="shrink-0 text-emerald-600 hover:underline" disabled={ignore.isPending}
+                        onClick={() => ignore.mutate({ code: i.code, on: false })}>check again</button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </Card>
           {p.issues.some((i) => i.action === "pinmap") && <PinMapPanel p={p} dirty={dirty} onDone={refresh} />}
