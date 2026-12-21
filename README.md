@@ -31,10 +31,10 @@ kpl.cmd        Windows launcher (system tray);  kpl.sh for macOS/Linux
 git clone https://github.com/ryedwards/kicad-library-manager.git
 ```
 
-and double-click **`kpl.cmd`** in the cloned folder. That's it:
+and double-click **`kpl.cmd`** in the cloned folder. KPL opens in its own window. That's it:
 
 - The first run sets itself up in about a minute. It installs [uv](https://docs.astral.sh/uv/), which brings its own Python, and KPL's packages. You don't need Python or Node.js.
-- KPL opens in your browser with a short checklist. Every step is a button:
+- KPL opens with a short checklist. Every step is a button:
   1. **Get the parts library:** clone your team's library (it goes next to the app), or open a folder you already have.
   2. **Connect KiCad:** adds the `KPL_*` libraries and the `KPL_LIB_DIR` path to KiCad. Your KiCad settings are backed up first.
   3. **Add shortcuts** (optional): Desktop and Start-menu shortcuts.
@@ -50,15 +50,20 @@ To undo the KiCad connection: **Settings → Disconnect**, or restore a backup t
 
 ## The manager app
 
-KPL runs in the **system tray** (a green **K** icon, possibly under the taskbar's **^** overflow arrow) with no console window.
-- **Click** the icon to open KPL.
-- **Right-click** for: Open library folder, Open log, Restart server, Start with Windows, Quit KPL.
+On Windows, KPL runs in **its own window**, using Microsoft Edge WebView2, which comes with Windows 10/11. It also keeps a green **K** icon in the **system tray** (possibly under the taskbar's **^** overflow arrow):
+- **Closing the window doesn't quit KPL.** It keeps running in the tray, so nothing is lost if you close it by accident. Click the **K** icon to bring the window back.
+- **Right-click** the icon for: Open in browser, Open library folder, Open log, Restart server, Start with Windows, **Quit KPL**.
 - You can also quit from **Settings → KPL app**, or with `uv run kpl stop`.
+- Starting KPL again while it's running just brings its window to the front.
+- The window remembers its size and position. Exports (JLC BOM/CPL) ask where to save; datasheet and GitHub links open in your normal browser.
+- If WebView2 isn't available, KPL opens in your browser instead.
+
+On macOS/Linux, KPL opens in your browser.
 
 If something goes wrong, run `kpl.cmd --console` to see messages as they happen (extra options pass through, e.g. `kpl.cmd --console --port 9000`). In tray mode, output goes to `.cache/kpl.log`.
 
 The launcher:
-- Opens http://localhost:8765 in your browser. If KPL is already running, it just opens the tab.
+- Serves KPL on http://localhost:8765, which you can also open in any browser.
 - If port 8765 is taken by another app, it picks the next free port.
 
 The backend is a FastAPI app (`app/backend/kpl/server.py`) served by uvicorn; the UI is React (`app/frontend`). The built UI (`app/frontend/dist`) is committed, so running KPL never needs Node.js. **If you change the UI**, run `npm run build` in `app/frontend` and commit `dist/` too. The `App tests` check fails otherwise. For UI development, run `npm run dev` in `app/frontend`; it proxies `/api` to the backend.

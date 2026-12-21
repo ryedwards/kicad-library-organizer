@@ -164,7 +164,8 @@ function AppCard() {
     <Card title="KPL app">
       <div className="space-y-3 text-sm">
         <div>
-          {data.mode === "tray" ? <>Running in the <b>system tray</b>: look for the green <b>K</b> icon (it may be under the <b>^</b> overflow arrow). Click it to open KPL; right-click for more.</>
+          {data.window ? <>Running in <b>its own window</b>. Closing the window keeps KPL running in the <b>system tray</b>: click the green <b>K</b> icon (it may be under the <b>^</b> overflow arrow) to bring it back, or right-click it to quit.</>
+            : data.mode === "tray" ? <>Running in the <b>system tray</b>: look for the green <b>K</b> icon (it may be under the <b>^</b> overflow arrow). Click it to open KPL; right-click for more.</>
             : <>Running in a <b>console window</b>. Closing that window stops KPL. The Desktop shortcut starts it in the system tray instead.</>}
         </div>
         {data.windows && (

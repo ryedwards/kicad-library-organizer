@@ -42,6 +42,15 @@ def set_shutdown_hook(fn, mode: str = "tray") -> None:
     _shutdown_hook, _mode = fn, mode
 
 
+_show_hook = None  # bring KPL's own window to the front (app-window mode)
+_folder_picker = None  # native folder dialog owned by KPL's window
+
+
+def set_window_hooks(show, pick_folder) -> None:
+    global _show_hook, _folder_picker
+    _show_hook, _folder_picker = show, pick_folder
+
+
 @app.get("/api/ping")
 def ping():
     return {"app": "kpl", "lib_dir": str(config.LIB_DIR)}
@@ -51,7 +60,7 @@ def ping():
 def app_info():
     from . import tray
     import os
-    return {"mode": _mode, "can_quit": _shutdown_hook is not None, "windows": os.name == "nt",
+    return {"mode": _mode, "window": _show_hook is not None, "can_quit": _shutdown_hook is not None, "windows": os.name == "nt",
             "autostart": tray.autostart_enabled() if os.name == "nt" else False, "log": str(tray.LOG)}
 
 
@@ -64,6 +73,16 @@ def app_quit(x_kpl: str | None = Header(default=None)):
         raise HTTPException(409, "not started by a KPL launcher")
     import threading
     threading.Timer(0.3, _shutdown_hook).start()
+    return {"ok": True}
+
+
+@app.post("/api/app/show")
+def app_show(x_kpl: str | None = Header(default=None)):
+    """Bring KPL's window to the front. Used when KPL is started while it's already running."""
+    if x_kpl != "1":
+        raise HTTPException(403, "missing X-KPL header")
+    if not (_show_hook and _show_hook()):
+        raise HTTPException(409, "KPL isn't running in its own window")
     return {"ok": True}
 
 
@@ -116,6 +135,8 @@ def library_check(body: dict = Body(...)):
 def library_browse(x_kpl: str | None = Header(default=None)):
     """Native folder picker on this machine (the browser can't hand over a folder path)."""
     _need_kpl_header(x_kpl)
+    if _folder_picker:  # KPL's own window: a proper dialog on top of it
+        return {"path": _folder_picker(str(config.LIB_DIR.parent))}
     import threading
     out: dict = {}
 

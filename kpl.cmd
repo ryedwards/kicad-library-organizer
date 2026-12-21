@@ -5,8 +5,8 @@ rem  KPL Library Manager: double-click to start.
 rem
 rem  The first run sets everything up by itself (about a minute): it installs uv,
 rem  which brings its own Python, and the packages KPL needs. Nothing else to do.
-rem  KPL then runs in the system tray (green K icon) and opens in your browser,
-rem  where a short checklist gets your parts library and connects KiCad.
+rem  KPL then opens in its own window (and keeps a green K icon in the system
+rem  tray), where a short checklist gets your parts library and connects KiCad.
 rem
 rem  Console mode instead (shows errors as they happen):  kpl.cmd --console
 rem ============================================================================

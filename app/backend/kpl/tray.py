@@ -1,11 +1,11 @@
-"""KPL in the Windows system tray: runs the web server without a console window.
+"""KPL on Windows: its own app window + a system-tray icon, with no console window.
 
-Tray icon menu: Open KPL - Open library folder - Open log - Restart server -
-Start with Windows - Quit.  Written directly against the Win32 API (ctypes),
-no third-party tray library.
+Tray icon menu: Open KPL - Open in browser - Open library folder - Open log - Restart server -
+Start with Windows - Quit.  The tray is written directly against the Win32 API (ctypes).
 
-Threads: the uvicorn server runs on the main thread (it wants signal handling);
-the tray icon + its Win32 message loop run on a daemon thread.
+Threads: KPL's window (appwindow, pywebview) owns the main thread; the web server (uvicorn) runs
+on a background thread; the tray icon + its Win32 message loop run on a daemon thread.
+Without WebView2, KPL falls back to a browser tab and the server runs on the main thread.
 """
 from __future__ import annotations
 
@@ -252,14 +252,27 @@ def set_autostart(on: bool) -> None:
 
 
 # --------------------------------------------------------------------------- app
+def _show_running(url: str) -> None:
+    """KPL is already running: bring its window to the front, or open it in the browser."""
+    import httpx
+    try:
+        if httpx.post(url + "/api/app/show", headers={"X-KPL": "1"}, timeout=5).status_code == 200:
+            return
+    except Exception:  # noqa: BLE001
+        pass
+    webbrowser.open(url)
+
+
 def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> None:
-    """Start KPL in the tray. quiet: no browser, no balloon (used at Windows logon)."""
+    """Start KPL: its window (or a browser tab) plus the tray icon.
+    quiet: start hidden in the tray, no notification (used at Windows sign-in)."""
     if os.name != "nt":
         print("The tray icon is Windows-only; running in this terminal instead (Ctrl+C to stop).")
         from .cli import main
         main(["serve", "--port", str(port)] + (["--no-browser"] if quiet else []))
         return
     import uvicorn
+    from . import appwindow
     from . import server as srv
     from .cli import _ensure_frontend, _kpl_at, _port_free
 
@@ -272,12 +285,12 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
     url = f"http://localhost:{port}"
     if _kpl_at(url):  # already running (tray or console) -> just show it
         if not quiet:
-            webbrowser.open(url)
+            _show_running(url)
         return
     _protos()
     mutex = kernel32.CreateMutexW(None, False, "Local\\KPLLibraryManagerTray")
     if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
-        return  # another tray instance is starting up
+        return  # another instance is starting up
     while not _port_free("127.0.0.1", port):
         port += 1
     url = f"http://localhost:{port}"
@@ -286,6 +299,9 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
     except Exception as e:  # noqa: BLE001
         print(f"UI build failed: {e}")
 
+    use_window, why_not = appwindow.available()
+    if not use_window:
+        print(f"Opening KPL in the browser: {why_not}")
     state = {"server": None, "restart": False, "quit": False, "relaunch": False}
 
     def stop_server():
@@ -295,13 +311,21 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
     def quit_app():
         state["quit"] = True
         stop_server()
+        if use_window:
+            appwindow.close()
 
     def relaunch():  # library switched: config.LIB_DIR is fixed per process, so start a fresh one
         state["relaunch"] = True
         quit_app()
 
+    def open_kpl():
+        if not (use_window and appwindow.show()):
+            webbrowser.open(url)
+
     def on_command(cmd: int):
         if cmd == 1:
+            open_kpl()
+        elif cmd == 6:
             webbrowser.open(url)
         elif cmd == 2:
             os.startfile(config.LIB_DIR)  # noqa: S606
@@ -323,6 +347,7 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
     def menu():
         return [
             (1, "Open KPL", True, False),
+            (6, "Open in browser", True, False),
             (2, "Open library folder", True, False),
             (3, "Open log", LOG.exists(), False),
             None,
@@ -332,30 +357,55 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
             (9, "Quit KPL", True, False),
         ]
 
-    tray = TrayIcon(config.REPO_ROOT / "app" / "kpl.ico", f"{APP}\n{url}", menu, on_command, lambda: webbrowser.open(url))
+    def serve():
+        """The web server; restarts in place for "Restart server"."""
+        while not state["quit"]:
+            state["restart"] = False
+            cfg = uvicorn.Config("kpl.server:app", host="127.0.0.1", port=port, log_level="warning", log_config=None)
+            state["server"] = uvicorn.Server(cfg)
+            print(f"KPL server on {url}")
+            state["server"].run()
+            if not state["restart"]:
+                break
+            tray.notify(APP, "Server restarted.")
+        if use_window and not state["quit"]:  # server stopped on its own (crash): don't leave a dead window
+            quit_app()
+
+    tray = TrayIcon(config.REPO_ROOT / "app" / "kpl.ico", f"{APP}\n{url}", menu, on_command, open_kpl)
     tray.start()
     srv.set_shutdown_hook(quit_app)  # "Quit" from the web UI / `kpl stop`
     srv.set_relaunch_hook(relaunch)  # library switched from the web UI
-    first = True
-    while not state["quit"]:
-        state["restart"] = False
-        cfg = uvicorn.Config("kpl.server:app", host="127.0.0.1", port=port, log_level="warning", log_config=None)
-        state["server"] = uvicorn.Server(cfg)
-        if first:
-            first = False
-            if not quiet:
-                threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-                threading.Timer(1.0, lambda: tray.notify(APP, f"Running in the background at {url}. "
-                                                              "Right-click the K icon to open or quit.")).start()
-        print(f"KPL server on {url}")
-        state["server"].run()
-        if not state["restart"]:
-            break
-        tray.notify(APP, "Server restarted.")
+    if use_window:
+        srv.set_window_hooks(appwindow.show, appwindow.pick_folder)
+        server_thread = threading.Thread(target=serve, name="kpl-server", daemon=True)
+        server_thread.start()
+        for _ in range(150):  # open the window once the server answers (max ~15 s)
+            if _kpl_at(url) or not server_thread.is_alive():
+                break
+            threading.Event().wait(0.1)
+        try:
+            appwindow.run(url, hidden=quiet, on_first_hide=lambda: tray.notify(
+                APP, "KPL is still running here. Click the K icon to open it; right-click to quit."))
+        except Exception as e:  # noqa: BLE001 - window failed to open: keep KPL usable in the browser
+            print(f"KPL window failed ({e}); opening the browser instead.")
+            use_window = False
+            srv.set_window_hooks(None, None)
+            webbrowser.open(url)
+            server_thread.join()
+        if not state["quit"]:
+            quit_app()
+        server_thread.join(10)
+    else:
+        if not quiet:
+            threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+            threading.Timer(1.0, lambda: tray.notify(APP, f"Running in the background at {url}. "
+                                                          "Right-click the K icon to open or quit.")).start()
+        serve()
     tray.stop()
     kernel32.CloseHandle(mutex)  # let the new instance take it
     if state["relaunch"]:
         print("Library switched - relaunching KPL.")
-        subprocess.Popen([str(pythonw()), "-m", "kpl", "tray", "--port", str(port), "--quiet"],
+        # the window closed with the old process, so the new one opens its own (no --quiet)
+        subprocess.Popen([str(pythonw()), "-m", "kpl", "tray", "--port", str(port)] + ([] if use_window else ["--quiet"]),
                          cwd=str(Path(__file__).resolve().parents[1]), close_fds=True,
                          creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
