@@ -755,6 +755,22 @@ def suppliers_check():
     return suppliers.check()
 
 
+@app.put("/api/suppliers/keys")
+def suppliers_save_keys(body: dict = Body(...), x_kilo: str | None = Header(default=None)):
+    """Save (value) or remove (null / "") supplier API keys in the OS credential store. Values never come back."""
+    from . import keystore
+    _need_kilo_header(x_kilo)
+    bad = [k for k in body if k not in keystore.ALLOWED]
+    if bad:
+        raise HTTPException(400, f"not a supplier key: {', '.join(bad)}")
+    try:
+        for k, v in body.items():
+            keystore.put(k, v if isinstance(v, str) else None)
+    except keystore.KeystoreError as e:
+        raise HTTPException(500, str(e))
+    return suppliers.check()
+
+
 @app.get("/api/suppliers/status")
 def supplier_status():
     return suppliers.status()

@@ -257,7 +257,7 @@ def expand_vars(path: str, extra: dict[str, str] | None = None) -> str:
 
 
 def secret(name: str) -> str:
-    """API credential lookup: process env -> repo .env -> Windows user env (registry)."""
+    """API credential lookup: process env -> saved in KiLO (credential store) -> repo .env -> Windows user env."""
     return secret_with_source(name)[0]
 
 
@@ -266,6 +266,11 @@ def secret_with_source(name: str) -> tuple[str, str]:
     v = os.environ.get(name)
     if v:
         return v, "process environment"
+    from . import keystore
+    if name in keystore.ALLOWED:
+        v = keystore.get(name)
+        if v:
+            return v, "saved in KiLO (Windows Credential Manager)" if os.name == "nt" else "saved in KiLO (system keychain)"
     envf = REPO_ROOT / ".env"
     if envf.exists():
         for line in envf.read_text(encoding="utf-8").splitlines():

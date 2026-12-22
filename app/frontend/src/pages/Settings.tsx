@@ -74,11 +74,32 @@ export default function SettingsPage() {
   );
 }
 
-type Check = { configured: boolean; ok: boolean; detail: string; source: string; keys: string[] };
+type Check = { configured: boolean; ok: boolean; detail: string; source: string; keys: string[]; saved?: boolean };
 const SUPPLIER_NAME: Record<string, string> = { lcsc: "LCSC / JLC", digikey: "DigiKey", mouser: "Mouser" };
+const KEY_LABEL: Record<string, string> = { DIGIKEY_CLIENT_ID: "Client ID", DIGIKEY_CLIENT_SECRET: "Client secret", MOUSER_API_KEY: "Search API key" };
+
+/** How to get each supplier's keys. Portals change their menus now and then; the gist stays the same. */
+const SIGNUP: Record<string, React.ReactNode> = {
+  digikey: (
+    <ol className="list-decimal space-y-0.5 pl-4">
+      <li>Sign in at <a className="underline" href="https://developer.digikey.com" target="_blank" rel="noreferrer">developer.digikey.com</a> with a DigiKey account (free).</li>
+      <li>Create an <b>organization</b> (production apps live in one), then <b>Create Production App</b>. Not a sandbox app: those return dummy data.</li>
+      <li>Tick the <b>Product Information v4</b> API for the app. No callback URL is needed.</li>
+      <li>Copy the app's <b>Client ID</b> and <b>Client Secret</b> into the boxes here.</li>
+    </ol>
+  ),
+  mouser: (
+    <ol className="list-decimal space-y-0.5 pl-4">
+      <li>Sign in to (or create) a free My Mouser account at <a className="underline" href="https://www.mouser.com" target="_blank" rel="noreferrer">mouser.com</a>.</li>
+      <li>Request a <b>Search API</b> key at <a className="underline" href="https://www.mouser.com/api-search/" target="_blank" rel="noreferrer">mouser.com/api-search</a>. It arrives by email once approved.</li>
+      <li>Paste the <b>Search API</b> key here. (The Order API key is a different key and won't work for part lookups.)</li>
+    </ol>
+  ),
+};
 
 /** Supplier APIs: actually calls each one, so a key that exists but doesn't work shows red. */
 function SupplierCard() {
+  const qc = useQueryClient();
   const { data, isFetching, refetch, error } = useQuery({
     queryKey: ["supplier-check"], staleTime: 5 * 60_000,
     queryFn: () => api.get<Record<string, Check>>("/api/suppliers/check"),
@@ -87,21 +108,74 @@ function SupplierCard() {
     <Card title="Supplier APIs" actions={<Button size="sm" icon={<RotateCcw className={isFetching ? "size-3.5 animate-spin" : "size-3.5"} />} onClick={() => refetch()}>{isFetching ? "Testing…" : "Test again"}</Button>}>
       <ErrorBox error={error} />
       {!data ? <Spinner label="Testing each supplier API…" /> : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {Object.entries(data).map(([n, c]) => (
             <div key={n} className="flex items-start gap-2 text-sm">
               {c.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-500" /> : c.configured ? <XCircle className="mt-0.5 size-4 shrink-0 text-red-500" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />}
-              <div className="min-w-0">
-                <div className="font-medium">{SUPPLIER_NAME[n] ?? n} <span className={c.ok ? "text-xs font-normal text-emerald-600" : c.configured ? "text-xs font-normal text-red-500" : "text-xs font-normal text-amber-600"}>{c.ok ? "working" : c.configured ? "key found, but not working" : "not set up"}</span></div>
-                <div className="text-xs text-zinc-500">{c.detail}</div>
-                {c.source && <div className="text-xs text-zinc-500">{c.keys.join(", ")} read from: {c.source}</div>}
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{SUPPLIER_NAME[n] ?? n} <span className={c.ok ? "text-xs font-normal text-emerald-600" : c.configured ? "text-xs font-normal text-red-500" : "text-xs font-normal text-amber-600"}>{c.ok ? "working" : c.configured ? "key found, but not working" : n === "lcsc" ? "" : "not set up"}</span></div>
+                <div className="text-xs text-zinc-500">{n === "lcsc" ? "No key needed." : c.detail}</div>
+                {c.source && <div className="text-xs text-zinc-500">Key from: {c.source}</div>}
+                {c.keys.length > 0 && <KeyForm supplier={n} c={c} onSaved={(d) => qc.setQueryData(["supplier-check"], d)} />}
               </div>
             </div>
           ))}
         </div>
       )}
-      <p className="mt-3 text-xs text-zinc-500">Credentials stay on this machine. They're read from the process environment, a gitignored <code>.env</code> in the repo root, or your Windows user environment, in that order. After changing a Windows environment variable, restart KiLO from the tray.</p>
+      <div className="mt-4 space-y-1 border-t border-zinc-200 pt-3 text-xs text-zinc-500 dark:border-zinc-800">
+        <div className="flex items-center gap-1 font-medium text-zinc-600 dark:text-zinc-300"><ShieldCheck className="size-3.5" /> Keeping keys safe</div>
+        <p>Keys you save here go into <b>Windows Credential Manager</b> (on a Mac, the Keychain): encrypted to your login, never in the app or library folder, so they can't end up in git. KiLO never shows a saved key again; to change one, paste a new one.</p>
+        <p>They're <b>your</b> keys: don't put them in the library repo, a shared drive or chat. If one leaks, revoke it on the supplier's site (DigiKey: reset the app's secret; Mouser: request a new key) and paste the new one here.</p>
+        <p>Already use environment variables or a <code>.env</code> file? They still work and take priority (order: environment, saved in KiLO, <code>.env</code>, Windows user environment).</p>
+      </div>
     </Card>
+  );
+}
+
+function KeyForm({ supplier, c, onSaved }: { supplier: string; c: Check; onSaved: (d: Record<string, Check>) => void }) {
+  const [open, setOpen] = useState(!c.configured);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const put = async (body: Record<string, string | null>) => {
+    const r = await fetch("/api/suppliers/keys", { method: "PUT", headers: { "Content-Type": "application/json", "X-KiLO": "1" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail ?? r.statusText);
+    return j as Record<string, Check>;
+  };
+  const save = useMutation({ mutationFn: () => put(vals), onSuccess: (d) => { setVals({}); onSaved(d); if (d[supplier]?.ok) setOpen(false); } });
+  const remove = useMutation({ mutationFn: () => put(Object.fromEntries(c.keys.map((k) => [k, null]))), onSuccess: onSaved });
+  const ready = c.keys.every((k) => (vals[k] ?? "").trim());
+  if (!open) return (
+    <div className="mt-1 flex gap-3 text-xs">
+      <button className="text-emerald-600 hover:underline" onClick={() => setOpen(true)}>{c.configured ? "change key" : "set up"}</button>
+      {c.saved && <button className="text-zinc-500 hover:text-red-500 hover:underline" disabled={remove.isPending}
+        onClick={() => confirm(`Remove the saved ${SUPPLIER_NAME[supplier]} key from this computer?`) && remove.mutate()}>remove saved key</button>}
+    </div>
+  );
+  return (
+    <div className="mt-2 space-y-2 rounded-lg bg-zinc-50 p-3 text-xs dark:bg-zinc-900">
+      <div className="text-zinc-600 dark:text-zinc-400">{SIGNUP[supplier]}</div>
+      {/environment/.test(c.source) && !c.saved && (
+        <div className="rounded bg-amber-50 px-2 py-1 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+          This key currently comes from an environment variable ({c.source}), which takes priority over a key saved here.
+          Remove that variable (then restart KiLO) if you want KiLO to use the saved key instead.
+        </div>
+      )}
+      <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate(); }}>
+        {c.keys.map((k) => (
+          <label key={k} className="flex items-center gap-2">
+            <span className="w-28 shrink-0 text-zinc-500">{KEY_LABEL[k] ?? k}</span>
+            <input type="password" autoComplete="off" spellCheck={false} value={vals[k] ?? ""} placeholder={c.configured ? "(unchanged)" : ""}
+              onChange={(e) => setVals({ ...vals, [k]: e.target.value })}
+              className="h-7 min-w-0 flex-1 rounded border border-zinc-300 bg-white px-2 font-mono dark:border-zinc-700 dark:bg-zinc-950" />
+          </label>
+        ))}
+        <div className="flex items-center gap-2 pt-1">
+          <Button size="sm" variant="primary" type="submit" disabled={!ready} loading={save.isPending}>Save & test</Button>
+          {c.configured && <button type="button" className="text-zinc-500 hover:underline" onClick={() => setOpen(false)}>cancel</button>}
+        </div>
+      </form>
+      <ErrorBox error={save.error ?? remove.error} />
+    </div>
   );
 }
 

@@ -36,9 +36,10 @@ def check() -> dict:
         names = KEYS.get(n, ())
         srcs = sorted({config.secret_with_source(k)[1] for k in names} - {""})
         res = {"configured": p.available() if names else True, "ok": False, "detail": "",
-               "source": ", ".join(srcs), "keys": list(names)}
+               "source": ", ".join(srcs), "keys": list(names),
+               "saved": any(config.secret_with_source(k)[1].startswith("saved in KiLO") for k in names)}
         if not res["configured"]:
-            res["detail"] = f"Not set up: add {' and '.join(names)} to your environment or the repo's .env"
+            res["detail"] = "Not set up: paste your key below."
             return n, res
         try:
             res["detail"], res["ok"] = p.check(), True
