@@ -18,6 +18,10 @@ This repo is the **app**. The parts themselves live in a separate private librar
 ([kpl-budget-library](https://github.com/ryedwards/kpl-budget-library)); the app finds it in a
 sibling folder (`../kpl-budget-library`), or wherever `kilo library <path>` points it.
 
+The library names its own KiCad libraries: this one uses `KPL_Resistors`, `KPL_Diodes` and so on, and the
+`KPL_LIB_DIR` path variable, set in its `kpl.yaml`. (KPL is the app's name from before it became KiLO.)
+Those names are stored in every schematic and board that uses the parts, so they stay as they are.
+
 ```
 app/backend/   Python (FastAPI) – `kilo` CLI + API
 app/frontend/  React web UI
@@ -49,7 +53,7 @@ To get library updates: `git pull` in the library folder, or **Git & sharing →
 
 To undo the KiCad connection: **Settings → Disconnect**, or restore a backup there. Backups are kept in `<kicad config>/kilo-backups/`.
 
-## The manager app
+## The app
 
 On Windows, KiLO runs in **its own window**, using Microsoft Edge WebView2, which comes with Windows 10/11. It also keeps a green **K** icon in the **system tray** (possibly under the taskbar's **^** overflow arrow):
 - **Closing the window doesn't quit KiLO.** It keeps running in the tray, so nothing is lost if you close it by accident. Click the **K** icon to bring the window back.
@@ -74,6 +78,7 @@ The backend is a FastAPI app (`app/backend/kilo/server.py`) served by uvicorn; t
 | Dashboard | Library health score; counts of parts missing a footprint, 3D model, datasheet, MPN or supplier PN |
 | Parts | Searchable table. Each part shows red/amber badges for symbol, footprint, 3D, data and supplier problems |
 | Part detail | Symbol, footprint and 3D views (rendered image plus an interactive STEP viewer); field editor; health checklist with fix-its; live stock and price |
+| 3D model panel | Fetch LCSC's model (renamed pads such as `SH` vs `SH1`/`SH2` are lined up by position), upload a manufacturer's STEP file, nudge or rotate it into place, replace or remove it |
 | New part | Takes an LCSC # or MPN. KiLO's own EasyEDA converter builds a KLC-style symbol and IPC footprint (courtyard, fab layer, silk cleanup) and places the 3D model from its geometry. A KiCad generator footprint is offered when its land pattern matches |
 | Passives | Bulk-create atomic resistors and capacitors from E-series ranges, preferring JLC Basic parts |
 | Import inbox | Gathers the parts used in existing designs and turns them into library parts |
@@ -81,6 +86,14 @@ The backend is a FastAPI app (`app/backend/kilo/server.py`) served by uvicorn; t
 | Design blocks | Reusable circuit snippets, created from schematic sheets |
 | Git & sharing | Per-part change list with before/after symbol diffs; commit, pull and push; branches and PRs; invite collaborators |
 | KiCad & settings | Connect or disconnect KiCad, library-only mode (KiCad's own libraries switched off), backups, supplier API status |
+
+**Health checks that don't apply** (no 3D model on a mounting hole, say): click **ignore** on the check, or
+**This part doesn't need a 3D model** in the 3D panel. The waiver is saved in the part itself (a hidden
+`KPL_Ignore` field), so everyone using the library sees it, and **check again** undoes it.
+
+**Specs:** each part can carry its key ratings on one line, from LCSC's parameter table, e.g.
+`10kΩ 62.5mW 50V Thick Film Resistor ±100ppm/℃ ±1% -55℃~+155℃`. The parts search looks in every field,
+so `±0.1% 0603` or `C0G 50V` finds matching parts. New parts get Specs automatically; `kilo specs` fills it in for existing ones.
 
 ### Supplier API keys (optional)
 
@@ -94,22 +107,37 @@ MOUSER_API_KEY=...        # Mouser *Search* API key (not the Order API key)
 
 LCSC/JLC needs no key.
 
-### CLI
+### Command line
+
+Everything the app does in bulk is also a command. Run them from `app/backend` with uv, which uses the app's own Python:
+
+```sh
+cd app/backend
+uv run kilo specs            # e.g. preview the Specs fill; add --apply to write
+```
+
+The commands marked `--apply` only show what they would change until you add it.
 
 ```
 kilo [serve]                web UI in this console (default command; --port, --no-browser, --reload)
 kilo library [path]         show / set where the library repo is (per machine, kilo.local.json)
-kilo tray                   run in the system tray, no console (Windows)
+kilo tray                   run in its own window + system tray, no console (Windows)
 kilo stop                   stop a running KiLO (tray or console)
 kilo shortcut [--autostart] Desktop + Start-menu shortcuts (Windows)
-kilo setup-kicad            connect to KiCad   (--kpl-only, --disconnect, --config-dir)
+kilo setup-kicad            connect to KiCad   (--library-only, --disconnect, --config-dir)
 kilo import [root]          harvest parts from KiCad projects into the Import Inbox
 kilo lint [--strict]        library rules check (the library repo's CI runs this on every PR; --changed-since REF)
+kilo specs [IPN...]         fill the Specs field from LCSC (--apply; --category RES, --all, --overwrite)
+kilo tidy-fields            standardize part fields: supplier slots, legacy names, field order (--apply)
+kilo pick-passives          choose LCSC parts for generic resistors/capacitors, JLC Basic first (--apply)
+kilo pick-distributors      add DigiKey / Mouser PNs to generic resistors/capacitors (--apply)
 kilo fix-courtyards         add missing courtyards, redraw ones smaller than the pads (--apply)
 kilo regen-footprints       rebuild EasyEDA-converted footprints with KiLO's LCSC converter (--apply)
 kilo bom <project> [--qty N --live]
 kilo seed                   (re)create the generic power symbols
 ```
+
+`kpl` still works as another name for `kilo`, for scripts written before the rename.
 
 ## Contributing
 
@@ -118,5 +146,6 @@ kilo seed                   (re)create the generic power symbols
 
 ## CAD provenance and licensing
 
-This is why the library is a separate **private** repo. 
 Parts converted from LCSC record `Source = JLCEDA/EasyEDA Official Library (…) - LCSC C…`. EasyEDA's library terms require attribution, and their commercial-use grant is worded for use *within* EasyEDA/JLCEDA. Decide for yourself whether that is acceptable for your use. Every such part is labeled, so it can be replaced later with a KiCad-generator footprint or a manufacturer model. Footprints and STEP models taken from KiCad's own generators are CC-BY-SA 4.0 with the KiCad library exception.
+
+Because of those EasyEDA terms, the parts library is kept in a separate, **private** repo.

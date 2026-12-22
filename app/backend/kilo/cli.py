@@ -432,7 +432,8 @@ def main(argv=None):
     s = sp.add_parser("seed", help="add generic power symbols to KPL_Power")
     s.set_defaults(fn=cmd_seed)
     s = sp.add_parser("setup-kicad", help="connect KiLO to KiCad (env var + library tables)")
-    s.add_argument("--kpl-only", action="store_true", help="disable KiCad's stock libraries")
+    s.add_argument("--library-only", "--kpl-only", dest="kpl_only", action="store_true",
+                   help="also switch off KiCad's own libraries, so designs use only library parts")
     s.add_argument("--disconnect", action="store_true")
     s.add_argument("--config-dir", help="KiCad config dir (default: detected)")
     s.set_defaults(fn=cmd_setup)
