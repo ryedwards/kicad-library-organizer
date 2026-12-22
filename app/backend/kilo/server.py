@@ -327,6 +327,19 @@ def update_fields(ipn: str, fields: dict = Body(...)):
     return part_detail(ipn)
 
 
+@app.post("/api/parts/{ipn}/category")
+def part_change_category(ipn: str, body: dict = Body(...)):
+    """Move a part to another category: new IPN there, old one retired (resolves to the new one)."""
+    from . import recategorize
+    try:
+        new = recategorize.apply(ipn, str(body.get("prefix", "")).upper())
+    except KeyError:
+        raise HTTPException(404, ipn)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ipn": new, "old": ipn}
+
+
 @app.post("/api/parts/{ipn}/crosscheck")
 def part_crosscheck(ipn: str):
     """Fetch this part's LCSC / DigiKey / Mouser listings fresh and compare them (Re-check suppliers)."""

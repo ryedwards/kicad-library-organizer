@@ -91,6 +91,11 @@ The backend is a FastAPI app (`app/backend/kilo/server.py`) served by uvicorn; t
 **This part doesn't need a 3D model** in the 3D panel. The waiver is saved in the part itself (a hidden
 `KPL_Ignore` field), so everyone using the library sees it, and **check again** undoes it.
 
+**Wrong category?** Click the category badge on a part (for example `KPL_Misc ▾`) and pick another. The part
+gets a new IPN in that category's library; the old IPN is retired in `merges.yaml`, never reused, and resolves
+to the new one, so designs that use it keep working (**Projects → Re-link** updates them). Parts filed under
+Miscellaneous that look like they belong elsewhere get a health warning with a one-click move.
+
 **Same part at every supplier?** A part's LCSC, DigiKey and Mouser numbers are often different
 manufacturer parts, and "10k" everywhere can still hide a 5% resistor or a 6.3 V capacitor. The health
 checks compare every listing with the LCSC part (plus any Tolerance / Voltage / Power / Dielectric fields):
@@ -160,6 +165,7 @@ kilo shortcut [--autostart] Desktop + Start-menu shortcuts (Windows)
 kilo setup-kicad            connect to KiCad   (--library-only, --disconnect, --config-dir)
 kilo import [root]          harvest parts from KiCad projects into the Import Inbox
 kilo lint [--strict]        library rules check (the library repo's CI runs this on every PR; --changed-since REF)
+kilo recategorize IPN PREFIX  move a part to another category, e.g. MSC-00001 MCU (new IPN; old one resolves to it)
 kilo crosscheck [IPN...]    flag supplier listings that don't meet the part's spec (--refresh to fetch fresh)
 kilo specs [IPN...]         fill the Specs field from LCSC (--apply; --category RES, --all, --overwrite)
 kilo tidy-fields            standardize part fields: supplier slots, legacy names, field order (--apply)

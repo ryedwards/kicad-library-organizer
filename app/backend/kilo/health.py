@@ -109,6 +109,8 @@ FIX: dict[str, dict[str, str]] = {
     "supplier_other_mpn": {"hint": "Every supplier number should be the MPN or a recorded alternate, so a buyer knows what "
                                    "they're getting. If it's an acceptable second source, add it as an alternate; if not, "
                                    "replace the number.", "action": "crosscheck"},
+    "category_suspect": {"hint": "Change category moves it (new IPN in that category's library). Designs that use the "
+                                 "old IPN keep working, and Projects -> Re-link updates them.", "action": "recategorize"},
     "duplicate_mpn": {"hint": "Two IPNs are the same physical part. Merge one into the other from the LCSC pick card."},
 }
 
@@ -136,6 +138,12 @@ def _evaluate(p: "Part", lib: "Library") -> None:
         _issue(p, "ipn_format", "warn", "data", f"Name '{p.ipn}' is not a valid IPN (e.g. RES-00001)")
     if not p.pins:
         _issue(p, "no_pins", "error", "symbol", "Symbol has no pins")
+    if p.category == "MSC":  # Miscellaneous is the fallback when an import couldn't tell
+        from .recategorize import suggest
+        if g := suggest(p):
+            name = (config.category_by_prefix(g) or {}).get("name", g)
+            _issue(p, "category_suspect", "warn", "data", f"Filed under Miscellaneous, but it looks like {name} ({g})")
+            p.issues[-1]["suggest"] = g
 
     # ---- footprint
     ref = p.footprint_ref

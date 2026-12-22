@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Save, Trash2, RefreshCw, ExternalLink, Box, Wand2, Search, Plus, X, ChevronLeft, ChevronRight, Library, Upload } from "lucide-react";
-import { api, ApiError, enc, Issue, Part, SupplierPart, urls } from "../api";
+import { api, ApiError, enc, Issue, Part, Summary, SupplierPart, urls } from "../api";
 import { Page } from "../App";
 import { Badge, Button, Card, ErrorBox, Input, SevIcon, Spinner, SvgView, Tabs, cx } from "../components/ui";
 import { StepViewer } from "../components/StepViewer";
@@ -122,7 +122,7 @@ function PartDetailView({ ipn }: { ipn: string }) {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <AreaBadges p={p} />
         <Badge tone={p.score >= 90 ? "emerald" : p.score >= 70 ? "amber" : "red"}>health {p.score}</Badge>
-        <Badge>{p.lib}</Badge>
+        <CategoryPicker p={p} />
         {p.fields.JLC_Type && <Badge tone={p.fields.JLC_Type === "Basic" ? "emerald" : "zinc"}>JLC {p.fields.JLC_Type}</Badge>}
         {p.fields.Lifecycle && <Badge tone={/obsolete|nrnd|last/i.test(p.fields.Lifecycle) ? "red" : "zinc"}>{p.fields.Lifecycle}</Badge>}
         {p.fields.Datasheet?.startsWith("http") && (
@@ -217,6 +217,7 @@ function PartDetailView({ ipn }: { ipn: string }) {
                         disabled={ignore.isPending} onClick={() => ignore.mutate({ code: i.code, on: true })}>ignore</button>}</div>
                       {i.hint && <div className="text-xs text-zinc-500">{i.hint}</div>}
                       {i.action === "courtyard" && <CourtyardFix p={p} onDone={refresh} />}
+                      {i.action === "recategorize" && i.suggest && <CategoryPicker p={p} to={i.suggest} />}
                       {i.action === "crosscheck" && <CrossCheckFix p={p} issue={i} first={p.issues.find((x) => x.action === "crosscheck") === i} onDone={refresh} />}
                       {i.action === "merge" && i.group && <Link to={`/duplicates?ipns=${i.group.map(enc).join(",")}`} className="text-xs font-medium text-emerald-600 hover:underline">Resolve merge →</Link>}</div></li>
                 ))}
@@ -293,6 +294,50 @@ function FieldRow({ k, v, changed, onChange, onRemove }: { k: string; v: string;
         )}
       </div>
     </>
+  );
+}
+
+/** The category badge doubles as the way to move a part: new IPN in the chosen category, old IPN retired. */
+function CategoryPicker({ p, to }: { p: Part; to?: string }) {
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const [open, setOpen] = useState(false);
+  const { data: s } = useQuery({ queryKey: ["summary"], queryFn: () => api.get<Summary>("/api/summary") });
+  const move = useMutation({
+    mutationFn: (prefix: string) => api.post<{ ipn: string }>(`/api/parts/${enc(p.ipn)}/category`, { prefix }),
+    onSuccess: (r) => {
+      ["parts", "summary", "git", "part", "dupes"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      nav(`/parts/${enc(r.ipn)}`, { replace: true });
+    },
+  });
+  const go = (prefix: string) => {
+    const name = s?.categories.find((c) => c.prefix === prefix)?.name ?? prefix;
+    if (confirm(`Move ${p.ipn} to ${name}?\n\nIt gets a new ${prefix}- IPN. ${p.ipn} is retired, never reused, and resolves to `
+      + `the new IPN, so designs that use it keep working (Projects -> Re-link updates them).`)) move.mutate(prefix);
+  };
+  if (to) {
+    const name = s?.categories.find((c) => c.prefix === to)?.name ?? to;
+    return (<div className="mt-1 text-xs">
+      <button className="font-medium text-emerald-600 hover:underline" disabled={move.isPending} onClick={() => go(to)}>
+        {move.isPending ? "moving…" : `Move to ${name}`}</button>
+      <ErrorBox error={move.error} />
+    </div>);
+  }
+  return (
+    <span className="relative inline-flex items-center">
+      <button onClick={() => setOpen(!open)} title="Category: click to move this part to another one">
+        <Badge>{p.lib} ▾</Badge></button>
+      {open && s && (
+        <select autoFocus className="absolute left-0 top-7 z-20 rounded-md border border-zinc-300 bg-white p-1 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+          size={Math.min(14, s.categories.length)} defaultValue={p.category ?? ""} disabled={move.isPending}
+          onBlur={() => setOpen(false)}
+          onChange={(e) => { setOpen(false); if (e.target.value !== p.category) go(e.target.value); }}>
+          {s.categories.map((c) => <option key={c.prefix} value={c.prefix}>{c.prefix} - {c.name}</option>)}
+        </select>
+      )}
+      {move.isPending && <Spinner />}
+      <ErrorBox error={move.error} />
+    </span>
   );
 }
 

@@ -37,7 +37,8 @@ def load() -> dict:
 
 def _save(d: dict) -> None:
     head = ("# KiLO merge log, maintained by the app.\n"
-            "# retired: IPNs merged into another part. Never reused; old designs resolve to the survivor.\n"
+            "# retired: IPNs merged into another part, or moved to another category (reason: recategorized).\n"
+            "#   Never reused; old designs resolve to the part they became.\n"
             "# distinct: groups of IPNs confirmed to be different parts (not flagged as duplicates).\n")
     _path().write_text(head + yaml.safe_dump(d, sort_keys=False, allow_unicode=True), encoding="utf-8")
 

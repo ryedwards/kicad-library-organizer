@@ -319,6 +319,11 @@ def cmd_tidy_fields(a):
     print(f"\n{verb} {r['changed']} of {r['parts']} parts." + ("" if a.apply else "  Run with --apply to write."))
 
 
+def cmd_recategorize(a):
+    from . import recategorize
+    print(f"{a.ipn} -> {recategorize.apply(a.ipn, a.prefix.upper())}  (old IPN retired in merges.yaml)")
+
+
 def cmd_crosscheck(a):
     from concurrent.futures import ThreadPoolExecutor
     from . import crosscheck
@@ -427,6 +432,10 @@ def main(argv=None):
     s.add_argument("--apply", action="store_true")
     s.add_argument("--force", action="store_true", help="also write ones whose pads no longer match the symbol")
     s.set_defaults(fn=cmd_regen_footprints)
+    s = sp.add_parser("recategorize", help="move a part to another category (new IPN; the old one resolves to it)")
+    s.add_argument("ipn")
+    s.add_argument("prefix", help="the category's IPN prefix, e.g. MCU")
+    s.set_defaults(fn=cmd_recategorize)
     s = sp.add_parser("crosscheck", help="flag parts whose LCSC / DigiKey / Mouser listings don't match (tolerance, voltage...)")
     s.add_argument("ipn", nargs="*", help="only these parts")
     s.add_argument("--refresh", action="store_true", help="fetch fresh listings from the suppliers (needs their API keys)")

@@ -1,5 +1,5 @@
 export type Severity = "error" | "warn" | "info";
-export type Issue = { code: string; severity: Severity; area: string; message: string; hint?: string; action?: string; group?: string[]; mpn?: string; manufacturer?: string; supplier?: string };
+export type Issue = { code: string; severity: Severity; area: string; message: string; hint?: string; action?: string; group?: string[]; mpn?: string; manufacturer?: string; supplier?: string; suggest?: string };
 
 export type Model = { path: string; exists: boolean; file: string; in_kpl: boolean; offset: number[]; rotate: number[]; scale: number[] };
 

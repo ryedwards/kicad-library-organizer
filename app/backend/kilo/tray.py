@@ -188,6 +188,9 @@ class TrayIcon:
         self.hwnd = user32.CreateWindowExW(0, "KiLOTrayWindow", APP, 0, 0, 0, 0, 0, None, None, hinst, None)
         self.hicon = user32.LoadImageW(None, str(self.icon_path), IMAGE_ICON, user32.GetSystemMetrics(SM_CXSMICON),
                                        user32.GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE)
+        if not self.hicon:  # missing/unreadable .ico: a stock icon beats an invisible, unclickable tray slot
+            user32.LoadIconW.restype = w.HICON
+            self.hicon = user32.LoadIconW(None, ctypes.c_void_p(32512))  # IDI_APPLICATION
         self._add()
         self._ready.set()
         msg = w.MSG()
@@ -205,7 +208,7 @@ def pythonw() -> Path:
 
 def make_shortcut(lnk: Path, args: str, minimized: bool = False) -> None:
     """Create a .lnk that starts KiLO in the tray (no console window)."""
-    icon = config.REPO_ROOT / "app" / "kpl.ico"
+    icon = config.REPO_ROOT / "app" / "kilo.ico"
     ps = (
         "$ws = New-Object -ComObject WScript.Shell; "
         f"$l = $ws.CreateShortcut('{lnk}'); $l.TargetPath = '{pythonw()}'; $l.Arguments = '{args}'; "
@@ -254,6 +257,12 @@ def migrate_shortcuts() -> None:
     old_start = STARTUP / f"{OLD_APP}.lnk"
     if old_start.exists():
         old_start.unlink(missing_ok=True)
+        set_autostart(True)
+    # shortcuts made right after the rename pointed at app/kpl.ico, which no longer exists (blank icon)
+    stale = [p for p in shortcut_paths() + [STARTUP_LNK] if p.exists() and b"kpl.ico" in p.read_bytes().replace(b"\0", b"")]
+    if any(p != STARTUP_LNK for p in stale):
+        make_shortcuts()
+    if STARTUP_LNK in stale:
         set_autostart(True)
 
 
@@ -392,7 +401,7 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
         if use_window and not state["quit"]:  # server stopped on its own (crash): don't leave a dead window
             quit_app()
 
-    tray = TrayIcon(config.REPO_ROOT / "app" / "kpl.ico", f"{APP}\n{url}", menu, on_command, open_kpl)
+    tray = TrayIcon(config.REPO_ROOT / "app" / "kilo.ico", f"{APP}\n{url}", menu, on_command, open_kpl)
     tray.start()
     srv.set_shutdown_hook(quit_app)  # "Quit" from the web UI / `kpl stop`
     srv.set_relaunch_hook(relaunch)  # library switched from the web UI
