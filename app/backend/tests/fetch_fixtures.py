@@ -1,17 +1,23 @@
-"""Fetch EasyEDA component JSON for the fixture corpus (polite: slow + backoff).
-uv run python tests/fetch_fixtures.py C123 ..."""
+"""Download the EasyEDA component JSON the LCSC converter tests run on (polite: slow + backoff).
+
+    uv run python tests/fetch_fixtures.py            # the standard set, fixtures/lcsc-codes.txt
+    uv run python tests/fetch_fixtures.py C123 ...   # more parts
+
+The files stay on your machine (fixtures/lcsc/ is git-ignored): EasyEDA's library terms don't allow
+redistributing its data, so they aren't in the repo."""
 import json, sys, time
 from pathlib import Path
 import httpx
 
 OUT = Path(__file__).parent / "fixtures" / "lcsc"
 OUT.mkdir(parents=True, exist_ok=True)
-for code in sys.argv[1:]:
+CODES = sys.argv[1:] or (Path(__file__).parent / "fixtures" / "lcsc-codes.txt").read_text().split()
+for code in CODES:
     if (OUT / f"{code}.json").exists():
         continue
     for attempt in range(4):
         r = httpx.get(f"https://easyeda.com/api/products/{code}/components", params={"version": "6.4.19.5"},
-                      headers={"User-Agent": "kpl/0.1"}, timeout=30)
+                      headers={"User-Agent": "kilo-tests/0.1"}, timeout=30)
         if r.status_code == 200 and r.headers.get("content-type", "").startswith("application/json"):
             break
         time.sleep(30 * (attempt + 1))

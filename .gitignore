@@ -11,3 +11,6 @@ fp-info-cache
 *.tsbuildinfo
 kilo.local.json
 kpl.local.json
+
+# EasyEDA component data for the LCSC tests: downloaded locally, not redistributed
+app/backend/tests/fixtures/lcsc/

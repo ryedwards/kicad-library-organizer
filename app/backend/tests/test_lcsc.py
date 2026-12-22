@@ -12,7 +12,10 @@ from kilo.lcsc_cad.geometry import arc_points
 from kilo.lcsc_cad.symbol import infer_type, clean_symbol, PinDef
 
 FIX = Path(__file__).parent / "fixtures" / "lcsc"
-CODES = sorted(p.stem for p in FIX.glob("*.json"))
+# EasyEDA's component data isn't redistributed in this repo (its library terms): download it locally with
+#   uv run python tests/fetch_fixtures.py        (the part numbers are in fixtures/lcsc-codes.txt)
+CODES = sorted(p.stem for p in FIX.glob("*.json")) or [
+    pytest.param(None, marks=pytest.mark.skip(reason="no LCSC fixtures: run tests/fetch_fixtures.py to download them"))]
 
 
 @pytest.fixture(scope="module", autouse=True)
