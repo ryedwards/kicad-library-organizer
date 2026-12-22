@@ -190,7 +190,7 @@ wheels = [
 ]
 
 [[package]]
-name = "kilo"
+name = "kicad-library-organizer"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

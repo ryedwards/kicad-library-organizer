@@ -1,5 +1,5 @@
 [project]
-name = "kilo"
+name = "kicad-library-organizer"
 version = "0.1.0"
 description = "KiLO - Library Organizer for KiCad"
 requires-python = ">=3.12"
