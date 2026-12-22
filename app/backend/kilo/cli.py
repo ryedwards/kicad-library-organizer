@@ -502,7 +502,7 @@ def main(argv=None):
     s.add_argument("--no-ci", action="store_true", help="skip the GitHub Actions library-rules check")
     s.add_argument("--use", action="store_true", help="switch KiLO to it")
     s.set_defaults(fn=cmd_new_library)
-    s = sp.add_parser("passives", help="make resistor/capacitor parts: kilo passives RES 0402 10k 4.7k (or --series E24 10 1M)")
+    s = sp.add_parser("passives", help="make resistor/capacitor parts: kilo passives RES 0402 10k 4.7k (or --series E24 --range 10 1M)")
     s.add_argument("kind", choices=["RES", "CAP", "res", "cap"])
     s.add_argument("package", help="chip size, e.g. 0402")
     s.add_argument("values", nargs="*", help="values like 10k, 4.7k, 100n, 1u")

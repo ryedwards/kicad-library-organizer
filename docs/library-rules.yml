@@ -1,0 +1,40 @@
+name: Library rules
+
+# Pull requests into main: "Library rules" fails if a part the PR adds or changes breaks a rule, so it can be
+# made a required check (Settings -> Rules). Pushes: a health report for the whole library, never blocking.
+# The rules are KiLO's (`kilo lint`), checked out from its public repo.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+jobs:
+  rules:
+    name: Library rules
+    runs-on: ubuntu-latest
+    env:
+      KILO_LIBRARY: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: ryedwards/kicad-library-organizer
+          path: .kilo-app
+      - uses: astral-sh/setup-uv@v6
+      - name: Install KiLO
+        working-directory: .kilo-app/app/backend
+        run: uv sync
+      - name: Library rules for everything this PR adds or changes
+        if: github.event_name == 'pull_request'
+        working-directory: .kilo-app/app/backend
+        run: uv run kilo lint --strict --github --changed-since origin/${{ github.base_ref }}
+      - name: Whole-library health report (informational)
+        if: github.event_name != 'pull_request'
+        working-directory: .kilo-app/app/backend
+        run: uv run kilo lint --github
