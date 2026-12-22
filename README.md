@@ -119,7 +119,6 @@ green when it works. The portals rename their menus now and then; the steps stay
 - The keys are **yours**: don't put them in the library repo, a shared drive, a ticket or chat. Everyone on the team gets their own.
 - If a key leaks, revoke it at the supplier (DigiKey: reset the app's secret; Mouser: request a new key) and paste the new one.
 - To remove one: **Settings → remove saved key**, or delete the `KiLO` entries in Credential Manager.
-
 - Already have the keys as Windows environment variables? **Settings → move to KiLO** copies them into
   Credential Manager, checks they read back, then deletes the variables.
 
