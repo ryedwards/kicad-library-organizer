@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -434,8 +435,13 @@ def run(port: int = 8765, quiet: bool = False, open_browser: bool = True) -> Non
     tray.stop()
     kernel32.CloseHandle(mutex)  # let the new instance take it
     if state["relaunch"]:
-        print("Library switched - relaunching KiLO.")
+        print("Relaunching KiLO (library switched or app updated).")
         # the window closed with the old process, so the new one opens its own (no --quiet)
-        subprocess.Popen([str(pythonw()), "-m", "kilo", "tray", "--port", str(port)] + ([] if use_window else ["--quiet"]),
-                         cwd=str(Path(__file__).resolve().parents[1]), close_fds=True,
-                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+        from . import appupdate
+        args = [str(pythonw()), "-m", "kilo", "tray", "--port", str(port)] + ([] if use_window else ["--quiet"])
+        uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv.exe")
+        if appupdate.SYNC_ON_RELAUNCH and Path(uv).exists():
+            # KiLO updated with new packages: wait for this process to exit, install them, then start
+            args = ["cmd", "/c", f'ping -n 4 127.0.0.1 >nul & "{uv}" sync --quiet & ' + subprocess.list2cmdline(args)]
+        subprocess.Popen(args, cwd=str(Path(__file__).resolve().parents[1]), close_fds=True,
+                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0))

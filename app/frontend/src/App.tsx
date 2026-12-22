@@ -64,6 +64,7 @@ function Shell() {
   const dups = Math.round((s?.health.issue_counts.duplicate ?? 0) / 2);
   const { data: g } = useQuery({ queryKey: ["git"], queryFn: () => api.get<any>("/api/git/status"), refetchInterval: 15000 });
   const changes = g?.files?.length ?? 0;
+  const { data: up } = useQuery({ queryKey: ["app-update"], queryFn: () => api.get<{ behind: number }>("/api/app/update"), staleTime: 3600_000, refetchInterval: 6 * 3600_000 });
   const [switching, setSwitching] = useState(false);
   return (
     <div className="flex h-full">
@@ -86,6 +87,7 @@ function Shell() {
               <n.icon className="size-4" />
               <span className="flex-1">{n.label}</span>
               {n.to === "/git" && changes > 0 && <span className="rounded-full bg-amber-500 px-1.5 text-[10px] font-semibold text-white">{changes}</span>}
+              {n.to === "/settings" && (up?.behind ?? 0) > 0 && <span title="A new version of KiLO is available" className="rounded-full bg-emerald-600 px-1.5 text-[10px] font-semibold text-white">update</span>}
               {n.to === "/duplicates" && dups > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[10px] font-semibold text-white">{dups}</span>}
             </NavLink>
           ))}

@@ -320,6 +320,23 @@ def cmd_tidy_fields(a):
     print(f"\n{verb} {r['changed']} of {r['parts']} parts." + ("" if a.apply else "  Run with --apply to write."))
 
 
+def cmd_update(a):
+    from . import appupdate
+    st = appupdate.status(refresh=True)
+    print(f"KiLO {st['version']} ({st['commit']} on {st['branch']})")
+    if st["problem"]:
+        print(st["problem"])
+    if not st["behind"]:
+        print("Up to date.")
+        return
+    print(f"{st['behind']} new change(s):" + "".join(f"\n  - {c}" for c in st["changes"]))
+    if a.check or not st["can_update"]:
+        return
+    r = appupdate.apply()
+    print(f"Updated {r['from']} -> {r['to']}." + (" Packages changed: they install when KiLO next starts." if r["packages_changed"] else ""))
+    print("Restart KiLO to use the new version (tray: right-click the K icon -> Quit KiLO, then start it again).")
+
+
 def cmd_passives(a):
     from . import kicad_setup, parts
     vals = (parts.series_values(a.series, parts.parse_value(a.range[0]), parts.parse_value(a.range[1]))
@@ -440,7 +457,12 @@ def cmd_bom(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="kilo", description="KiLO - Library Organizer for KiCad")
+    from .appupdate import version
+    ap.add_argument("--version", action="version", version=f"KiLO {version()}")
     sp = ap.add_subparsers(dest="cmd", required=True)
+    s = sp.add_parser("update", help="update KiLO to the latest version (git pull of the app)")
+    s.add_argument("--check", action="store_true", help="only say whether there's an update")
+    s.set_defaults(fn=cmd_update)
     s = sp.add_parser("library", help="show or set where the part library repo is (per machine)")
     s.add_argument("path", nargs="?", help="folder of your clone of the library repo")
     s.set_defaults(fn=cmd_library)
@@ -541,7 +563,7 @@ def main(argv=None):
     s.add_argument("--live", action="store_true", help="fetch live price/stock")
     s.set_defaults(fn=cmd_bom)
     argv = sys.argv[1:] if argv is None else argv
-    if not argv or argv[0].startswith("-") and argv[0] not in ("-h", "--help"):
+    if not argv or argv[0].startswith("-") and argv[0] not in ("-h", "--help", "--version"):
         argv = ["serve", *argv]  # plain `kilo` launches the app
     a = ap.parse_args(argv)
     a.fn(a)

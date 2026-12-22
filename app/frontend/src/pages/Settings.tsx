@@ -269,9 +269,54 @@ function AppCard() {
           <span className="truncate text-xs text-zinc-500" title={data.log}>Log: {data.log}</span>
         </div>
         <ErrorBox error={auto.error || quit.error} />
+        <UpdateRow />
       </div>
     </Card>
   );
+}
+
+type UpdateState = { version: string; commit: string; branch: string; behind: number; dirty: boolean; changes: string[];
+  can_update: boolean; problem: string | null; can_relaunch: boolean };
+
+/** Version, and a one-click update when the app's GitHub repo has newer commits. */
+export function UpdateRow() {
+  const qc = useQueryClient();
+  const { data: u, isFetching } = useQuery({ queryKey: ["app-update"], queryFn: () => api.get<UpdateState>("/api/app/update"), staleTime: 3600_000 });
+  const [done, setDone] = useState<null | { to: string; relaunching: boolean; packages_changed: boolean }>(null);
+  const check = useMutation({ mutationFn: () => api.get<UpdateState>("/api/app/update?refresh=true"), onSuccess: (d) => qc.setQueryData(["app-update"], d) });
+  const go = useMutation({
+    mutationFn: () => fetch("/api/app/update", { method: "POST", headers: { "X-KiLO": "1" } }).then(async (r) => { if (!r.ok) throw new Error((await r.json()).detail); return r.json(); }),
+    onSuccess: (r) => { setDone(r); if (r.relaunching) setTimeout(() => waitAndReload(), 3000); },
+  });
+  if (!u) return null;
+  return (
+    <div className="border-t border-zinc-100 pt-3 dark:border-zinc-800">
+      <div className="flex flex-wrap items-center gap-2">
+        <span>KiLO <b>{u.version}</b> <span className="font-mono text-xs text-zinc-500">{u.commit}</span></span>
+        {u.behind > 0 ? <Badge tone="emerald">update available: {u.behind} change{u.behind > 1 ? "s" : ""}</Badge>
+          : !u.problem && <span className="text-xs text-zinc-500">up to date</span>}
+        <button className="text-xs text-emerald-600 hover:underline" disabled={check.isPending || isFetching} onClick={() => check.mutate()}>
+          {check.isPending ? "checking…" : "Check for updates"}</button>
+      </div>
+      {u.problem && <div className="mt-1 text-xs text-amber-600">{u.problem}</div>}
+      {u.behind > 0 && (
+        <div className="mt-2">
+          <ul className="mb-2 list-disc pl-5 text-xs text-zinc-500">{u.changes.slice(0, 8).map((c, i) => <li key={i}>{c}</li>)}</ul>
+          {done ? <div className="text-sm">Updated to {done.to}. {done.relaunching ? "Restarting KiLO…" : "Restart KiLO to use it (kilo.sh / kilo.cmd --console)."}
+              {done.packages_changed && " New packages install as it starts, so this can take a minute."}</div>
+            : <Button size="sm" variant="primary" disabled={!u.can_update} loading={go.isPending}
+                onClick={() => confirm(u.can_relaunch ? "Update KiLO and restart it now?" : "Update KiLO? You'll restart it yourself afterwards.") && go.mutate()}>
+                {u.can_relaunch ? "Update and restart" : "Update"}</Button>}
+        </div>
+      )}
+      <ErrorBox error={check.error || go.error} />
+    </div>
+  );
+}
+
+/** After a self-restart: poll until the server answers again, then reload onto the new version. */
+function waitAndReload(tries = 60) {
+  fetch("/api/app").then((r) => (r.ok ? window.location.reload() : Promise.reject())).catch(() => tries > 0 && setTimeout(() => waitAndReload(tries - 1), 1000));
 }
 
 function LibraryCard() {

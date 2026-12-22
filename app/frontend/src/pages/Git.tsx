@@ -92,7 +92,7 @@ export default function GitPage() {
             <ErrorBox error={mkBranch.error || pr.error} />
           </Card>
           <Card title="Share with a friend">
-            <p className="mb-2 text-xs text-zinc-500">Invites a GitHub user as a collaborator on this private repo. They clone it, run <code>kpl setup-kicad</code>, and send changes back as pull requests.</p>
+            <p className="mb-2 text-xs text-zinc-500">Invites a GitHub user as a collaborator on this library repo. They install KiLO, choose <b>Clone my team's library</b>, click <b>Connect KiCad</b>, and send changes back as pull requests.</p>
             <div className="flex gap-2">
               <Input placeholder="GitHub username" value={friend} onChange={(e) => setFriend(e.target.value)} />
               <Button icon={<UserPlus className="size-4" />} disabled={!friend || !info.remote} loading={invite.isPending} onClick={() => invite.mutate()}>Invite</Button>

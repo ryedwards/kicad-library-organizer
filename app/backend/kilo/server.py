@@ -65,6 +65,30 @@ def app_info():
             "autostart": tray.autostart_enabled() if os.name == "nt" else False, "log": str(tray.LOG)}
 
 
+@app.get("/api/app/update")
+def app_update_status(refresh: bool = False):
+    from . import appupdate
+    return {**appupdate.status(refresh), "can_relaunch": _relaunch_hook is not None}
+
+
+@app.post("/api/app/update")
+def app_update(x_kilo: str | None = Header(default=None)):
+    """Pull the latest KiLO, then restart into it (tray/window mode) or ask for a restart (console)."""
+    _need_kilo_header(x_kilo)
+    from . import appupdate
+    try:
+        r = appupdate.apply()
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    except Exception as e:  # noqa: BLE001
+        _err(e, 500)
+    relaunching = _relaunch_hook is not None
+    if relaunching:
+        import threading
+        threading.Timer(0.5, _relaunch_hook).start()
+    return {**r, "relaunching": relaunching}
+
+
 @app.post("/api/app/quit")
 def app_quit(x_kilo: str | None = Header(default=None)):
     # custom header -> browsers must preflight, so other web pages can't trigger this

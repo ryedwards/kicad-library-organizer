@@ -52,9 +52,18 @@ def _entry_info(n) -> dict:
             "disabled": n.child("disabled") is not None or "disabled" in n.atoms()}
 
 
+def _env_var_of(root: Path) -> str:
+    """The path variable a library uses (its kpl.yaml), not necessarily the running one's: switching libraries
+    connects KiCad to the new one from the old process."""
+    if Path(root).resolve() == config.LIB_DIR.resolve():
+        return config.ENV_VAR
+    m = config._lib_meta(Path(root))
+    return str(m.get("env_var") or f"{m.get('name') or 'KPL'}_LIB_DIR")
+
+
 def kpl_libs(lib_root: Path | None = None) -> dict[str, list[tuple[str, str]]]:
     root = lib_root or config.LIB_DIR
-    var = "${" + config.ENV_VAR + "}"
+    var = "${" + _env_var_of(root) + "}"
     out = {"sym": [], "fp": [], "block": []}
     for f in sorted((root / "symbols").glob("*.kicad_sym")):
         out["sym"].append((f.stem, f"{var}/symbols/{f.name}"))
@@ -105,15 +114,16 @@ def backup(cfg_dir: Path) -> Path:
     return dst
 
 
-def _set_env(cfg_dir: Path, value: str | None) -> None:
+def _set_env(cfg_dir: Path, value: str | None, var: str | None = None) -> None:
+    var = var or config.ENV_VAR
     common = cfg_dir / "kicad_common.json"
     d = json.loads(common.read_text(encoding="utf-8")) if common.exists() else {}
     env = d.setdefault("environment", {})
     vars_ = env.get("vars") or {}
     if value is None:
-        vars_.pop(config.ENV_VAR, None)
+        vars_.pop(var, None)
     else:
-        vars_[config.ENV_VAR] = value
+        vars_[var] = value
     env["vars"] = vars_
     common.write_text(json.dumps(d, indent=2), encoding="utf-8")
 
@@ -161,7 +171,7 @@ def connect(cfg_dir: Path | None = None, kpl_only: bool | None = False, lib_root
         raise FileNotFoundError(f"KiCad config dir not found: {cfg_dir} (run KiCad once first)")
     root = Path(lib_root or config.LIB_DIR).resolve()
     b = backup(cfg_dir)
-    _set_env(cfg_dir, str(root).replace("\\", "/"))
+    _set_env(cfg_dir, str(root).replace("\\", "/"), _env_var_of(root))
     want = kpl_libs(root)
     for key in TABLES:
         _write_table(cfg_dir, key, want[key], kpl_only)

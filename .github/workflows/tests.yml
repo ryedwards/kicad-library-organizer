@@ -1,7 +1,7 @@
-name: KPL app tests
+name: KiLO app tests
 
 # Unit tests + UI type-check/build. No library needed: the app falls back to its kpl.yaml template.
-# (The library's own "Library rules" merge gate lives in the kpl-budget-library repo.)
+# (A library's own "Library rules" check lives in the library repo; `kilo new-library` adds it.)
 
 on:
   pull_request:

@@ -1,6 +1,7 @@
 [project]
 name = "kicad-library-organizer"
 version = "0.1.0"
+license = "MIT"
 description = "KiLO - Library Organizer for KiCad"
 requires-python = ">=3.12"
 dependencies = [
