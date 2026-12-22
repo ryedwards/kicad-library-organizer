@@ -120,14 +120,18 @@ green when it works. The portals rename their menus now and then; the steps stay
 - If a key leaks, revoke it at the supplier (DigiKey: reset the app's secret; Mouser: request a new key) and paste the new one.
 - To remove one: **Settings → remove saved key**, or delete the `KiLO` entries in Credential Manager.
 
-For scripts and CI, the old ways still work and take priority, in this order: process environment,
-saved in KiLO, a gitignored `.env` in the app repo root, then the Windows user environment.
+- Already have the keys as Windows environment variables? **Settings → move to KiLO** copies them into
+  Credential Manager, checks they read back, then deletes the variables.
+
+For scripts and CI, environment variables still work and take priority over a saved key:
 
 ```
 DIGIKEY_CLIENT_ID=...
 DIGIKEY_CLIENT_SECRET=...
 MOUSER_API_KEY=...        # Mouser *Search* API key (not the Order API key)
 ```
+
+(A `.env` file in the app folder is no longer read: it kept keys in plain text inside the app's folder.)
 
 ### Command line
 

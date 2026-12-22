@@ -256,33 +256,54 @@ def expand_vars(path: str, extra: dict[str, str] | None = None) -> str:
     return out
 
 
+USER_ENV = "Windows user environment variable"
+
+
 def secret(name: str) -> str:
-    """API credential lookup: process env -> saved in KiLO (credential store) -> repo .env -> Windows user env."""
+    """API credential lookup: environment variable (for scripts / CI, and overrides) -> saved in KiLO."""
     return secret_with_source(name)[0]
 
 
 def secret_with_source(name: str) -> tuple[str, str]:
-    """(value, where it came from) - the source is shown in Settings, never the value."""
+    """(value, where it came from) - the source is shown in Settings, never the value.
+
+    Environment variables win, so scripts and CI can override. A Windows user variable is labelled as
+    such (Settings can move it into KiLO), and one set after KiLO started is still found."""
     v = os.environ.get(name)
     if v:
-        return v, "process environment"
+        return v, USER_ENV if user_env_get(name) == v else "environment variable"
     from . import keystore
     if name in keystore.ALLOWED:
         v = keystore.get(name)
         if v:
             return v, "saved in KiLO (Windows Credential Manager)" if os.name == "nt" else "saved in KiLO (system keychain)"
-    envf = REPO_ROOT / ".env"
-    if envf.exists():
-        for line in envf.read_text(encoding="utf-8").splitlines():
-            if "=" in line and not line.lstrip().startswith("#"):
-                k, _, val = line.partition("=")
-                if k.strip() == name:
-                    return val.strip().strip('"').strip("'"), ".env in repo root"
-    if os.name == "nt":
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
-                return str(winreg.QueryValueEx(k, name)[0]), "Windows user environment"
-        except OSError:
-            pass
+    v = user_env_get(name)
+    if v:
+        return v, USER_ENV
     return "", ""
+
+
+def user_env_get(name: str) -> str:
+    """A variable from the Windows user environment (HKCU\\Environment), '' if unset or not on Windows."""
+    if os.name != "nt":
+        return ""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+            return str(winreg.QueryValueEx(k, name)[0])
+    except OSError:
+        return ""
+
+
+def user_env_delete(name: str) -> None:
+    """Remove a Windows user environment variable, here and for programs started from now on."""
+    import ctypes
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE) as k:
+        winreg.DeleteValue(k, name)
+    os.environ.pop(name, None)
+    # tell Explorer etc. the environment changed (WM_SETTINGCHANGE, "Environment"), as System settings does
+    try:
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "Environment", 0x0002, 2000, None)
+    except Exception:  # noqa: BLE001
+        pass

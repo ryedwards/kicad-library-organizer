@@ -771,6 +771,34 @@ def suppliers_save_keys(body: dict = Body(...), x_kilo: str | None = Header(defa
     return suppliers.check()
 
 
+@app.post("/api/suppliers/keys/move")
+def suppliers_move_keys(body: dict = Body(...), x_kilo: str | None = Header(default=None)):
+    """Move a supplier's keys from Windows user environment variables into KiLO's credential store.
+    Each key is saved and read back before its variable is deleted, so nothing is lost if saving fails."""
+    from . import keystore
+    _need_kilo_header(x_kilo)
+    names = suppliers.KEYS.get(body.get("supplier", ""))
+    if not names:
+        raise HTTPException(400, "unknown supplier")
+    moved, kept = [], []
+    try:
+        for k in names:
+            v, src = config.secret_with_source(k)
+            if src != config.USER_ENV:
+                kept.append(k)
+                continue
+            keystore.put(k, v)
+            if keystore.get(k) != v:
+                raise keystore.KeystoreError(f"{k} didn't read back from the credential store; variable left in place")
+            config.user_env_delete(k)
+            moved.append(k)
+    except keystore.KeystoreError as e:
+        raise HTTPException(500, str(e))
+    except OSError as e:
+        raise HTTPException(500, f"saved in KiLO, but couldn't remove the environment variable: {e}")
+    return {"moved": moved, "not_moved": kept, "check": suppliers.check()}
+
+
 @app.get("/api/suppliers/status")
 def supplier_status():
     return suppliers.status()

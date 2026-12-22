@@ -74,7 +74,7 @@ export default function SettingsPage() {
   );
 }
 
-type Check = { configured: boolean; ok: boolean; detail: string; source: string; keys: string[]; saved?: boolean };
+type Check = { configured: boolean; ok: boolean; detail: string; source: string; keys: string[]; saved?: boolean; movable?: boolean };
 const SUPPLIER_NAME: Record<string, string> = { lcsc: "LCSC / JLC", digikey: "DigiKey", mouser: "Mouser" };
 const KEY_LABEL: Record<string, string> = { DIGIKEY_CLIENT_ID: "Client ID", DIGIKEY_CLIENT_SECRET: "Client secret", MOUSER_API_KEY: "Search API key" };
 
@@ -126,7 +126,7 @@ function SupplierCard() {
         <div className="flex items-center gap-1 font-medium text-zinc-600 dark:text-zinc-300"><ShieldCheck className="size-3.5" /> Keeping keys safe</div>
         <p>Keys you save here go into <b>Windows Credential Manager</b> (on a Mac, the Keychain): encrypted to your login, never in the app or library folder, so they can't end up in git. KiLO never shows a saved key again; to change one, paste a new one.</p>
         <p>They're <b>your</b> keys: don't put them in the library repo, a shared drive or chat. If one leaks, revoke it on the supplier's site (DigiKey: reset the app's secret; Mouser: request a new key) and paste the new one here.</p>
-        <p>Already use environment variables or a <code>.env</code> file? They still work and take priority (order: environment, saved in KiLO, <code>.env</code>, Windows user environment).</p>
+        <p>For scripts and CI, environment variables (<code>DIGIKEY_CLIENT_ID</code>, <code>DIGIKEY_CLIENT_SECRET</code>, <code>MOUSER_API_KEY</code>) still work and take priority over a saved key.</p>
       </div>
     </Card>
   );
@@ -143,21 +143,36 @@ function KeyForm({ supplier, c, onSaved }: { supplier: string; c: Check; onSaved
   };
   const save = useMutation({ mutationFn: () => put(vals), onSuccess: (d) => { setVals({}); onSaved(d); if (d[supplier]?.ok) setOpen(false); } });
   const remove = useMutation({ mutationFn: () => put(Object.fromEntries(c.keys.map((k) => [k, null]))), onSuccess: onSaved });
+  const move = useMutation({
+    mutationFn: async () => {
+      const r = await fetch("/api/suppliers/keys/move", { method: "POST", headers: { "Content-Type": "application/json", "X-KiLO": "1" }, body: JSON.stringify({ supplier }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail ?? r.statusText);
+      return j as { moved: string[]; not_moved: string[]; check: Record<string, Check> };
+    },
+    onSuccess: (d) => onSaved(d.check),
+  });
   const ready = c.keys.every((k) => (vals[k] ?? "").trim());
   if (!open) return (
     <div className="mt-1 flex gap-3 text-xs">
       <button className="text-emerald-600 hover:underline" onClick={() => setOpen(true)}>{c.configured ? "change key" : "set up"}</button>
+      {c.movable && <button className="font-medium text-emerald-600 hover:underline" disabled={move.isPending}
+        title="Copies the key into Windows Credential Manager, checks it, then deletes the Windows environment variable"
+        onClick={() => confirm(`Move the ${SUPPLIER_NAME[supplier]} key from your Windows environment variables into Windows Credential Manager? `
+          + "The variable is deleted afterwards, so other programs that use it would need it set again.") && move.mutate()}>
+        {move.isPending ? "moving…" : "move to KiLO (Credential Manager)"}</button>}
       {c.saved && <button className="text-zinc-500 hover:text-red-500 hover:underline" disabled={remove.isPending}
         onClick={() => confirm(`Remove the saved ${SUPPLIER_NAME[supplier]} key from this computer?`) && remove.mutate()}>remove saved key</button>}
+      {(move.error || remove.error) && <span className="text-red-500">{String((move.error ?? remove.error as Error)?.message ?? "")}</span>}
     </div>
   );
   return (
     <div className="mt-2 space-y-2 rounded-lg bg-zinc-50 p-3 text-xs dark:bg-zinc-900">
       <div className="text-zinc-600 dark:text-zinc-400">{SIGNUP[supplier]}</div>
-      {/environment/.test(c.source) && !c.saved && (
+      {/environment/.test(c.source) && (
         <div className="rounded bg-amber-50 px-2 py-1 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-          This key currently comes from an environment variable ({c.source}), which takes priority over a key saved here.
-          Remove that variable (then restart KiLO) if you want KiLO to use the saved key instead.
+          The key comes from an environment variable, which takes priority over one saved here.
+          {c.movable ? " Use Move to KiLO instead to switch it over." : " Remove that variable (then restart KiLO) to use the saved key."}
         </div>
       )}
       <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate(); }}>

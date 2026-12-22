@@ -28,7 +28,7 @@ KEYS = {"digikey": ("DIGIKEY_CLIENT_ID", "DIGIKEY_CLIENT_SECRET"), "mouser": ("M
 
 def check() -> dict:
     """Actually call every supplier: {name: {configured, ok, detail, source}}.
-    Re-reads the credentials first, so a key fixed in .env / Windows env works without a restart."""
+    Re-reads the credentials first, so a key saved or changed works without a restart."""
     global _PROVIDERS
     _PROVIDERS = None
     def one(item):
@@ -37,7 +37,8 @@ def check() -> dict:
         srcs = sorted({config.secret_with_source(k)[1] for k in names} - {""})
         res = {"configured": p.available() if names else True, "ok": False, "detail": "",
                "source": ", ".join(srcs), "keys": list(names),
-               "saved": any(config.secret_with_source(k)[1].startswith("saved in KiLO") for k in names)}
+               "saved": any(config.secret_with_source(k)[1].startswith("saved in KiLO") for k in names),
+               "movable": any(config.secret_with_source(k)[1] == config.USER_ENV for k in names)}
         if not res["configured"]:
             res["detail"] = "Not set up: paste your key below."
             return n, res
