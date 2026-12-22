@@ -64,3 +64,8 @@ capacitors made with **Passives**, and the starter parts) are CC-BY-SA 4.0 with 
 See [Concepts](docs/concepts.md#where-the-cad-comes-from).
 
 KiLO itself is [MIT licensed](LICENSE).
+
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems
+privately, as described in [SECURITY.md](SECURITY.md).

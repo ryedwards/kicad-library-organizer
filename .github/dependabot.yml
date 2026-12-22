@@ -1,0 +1,18 @@
+# Version updates for the workflow actions and the Python backend.
+# npm gets security updates only: a UI dependency bump also needs dist/ rebuilt and committed.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: uv
+    directory: /app/backend
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]

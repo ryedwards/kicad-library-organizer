@@ -48,7 +48,10 @@ changed and Node.js is installed.)
 
 ## Pull requests
 
+See [CONTRIBUTING.md](../CONTRIBUTING.md). In short:
+
+- `main` only changes through squash-merged pull requests: the PR title becomes the commit message.
+- `App tests` must pass, the owner approves (CODEOWNERS), and review conversations are resolved.
 - One change per PR, with a test when it changes behaviour.
-- `App tests` must pass, and the owner approves (CODEOWNERS).
 - Don't change the library format lightly: part and library names end up in users' schematics. A library's naming lives in its own `kpl.yaml`
   (`library.name`, `library.env_var`) and the code reads it from `config.LIB_NAME`, `config.ENV_VAR` and friends; never hard-code `KPL_`.
