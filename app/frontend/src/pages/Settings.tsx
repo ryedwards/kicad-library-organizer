@@ -34,8 +34,8 @@ export default function SettingsPage() {
         <Card title={<span className="flex items-center gap-2">KiCad connection {c.connected ? <Badge tone="emerald">connected</Badge> : <Badge tone="amber">not connected</Badge>} {c.kpl_only && <Badge tone="violet">library-only</Badge>}</span>}>
           <Row ok={c.env_ok} label={`${c.env_name ?? "KPL_LIB_DIR"} path variable`}>{c.env_var ?? "not set"}</Row>
           {Object.entries(c.tables).map(([k, t]: any) => (
-            <Row key={k} ok={t.missing.length === 0 && t.kpl.length > 0} label={`${{ sym: "Symbol", fp: "Footprint", block: "Design block" }[k as "sym"]} library table`}>
-              {t.kpl.length} library entries{t.missing.length ? `, missing: ${t.missing.join(", ")}` : ""} · stock libs {t.stock.length ? (t.stock.every((e: any) => e.disabled) ? "disabled" : "enabled") : "none"}
+            <Row key={k} ok={t.missing.length === 0 && (t.kpl.length > 0 || k === "block")} label={`${{ sym: "Symbol", fp: "Footprint", block: "Design block" }[k as "sym"]} library table`}>
+              {t.kpl.length || (k === "block" ? "no design blocks yet, so no" : 0)} library entries{t.missing.length ? `, missing: ${t.missing.join(", ")}` : ""} · stock libs {t.stock.length ? (t.stock.every((e: any) => e.disabled) ? "disabled" : "enabled") : "none"}
             </Row>
           ))}
           <div className="mt-4 flex flex-wrap gap-2">
