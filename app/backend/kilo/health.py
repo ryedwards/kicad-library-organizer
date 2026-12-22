@@ -18,7 +18,7 @@ PENALTY = {"error": 25, "warn": 8, "info": 2}
 
 # Symbol property listing the checks a part waives, e.g. "no_3d" on a mounting hole that has no body.
 # Stored in the library, so a waiver is shared with everyone who uses it.
-IGNORE_FIELD = "KPL_Ignore"
+IGNORE_FIELD = config.IGNORE_FIELD  # "<library name>_Ignore"
 
 
 def ignored_codes(fields: dict) -> list[str]:

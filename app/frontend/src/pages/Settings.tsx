@@ -32,7 +32,7 @@ export default function SettingsPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <LibraryCard />
         <Card title={<span className="flex items-center gap-2">KiCad connection {c.connected ? <Badge tone="emerald">connected</Badge> : <Badge tone="amber">not connected</Badge>} {c.kpl_only && <Badge tone="violet">library-only</Badge>}</span>}>
-          <Row ok={c.env_ok} label="KPL_LIB_DIR path variable">{c.env_var ?? "not set"}</Row>
+          <Row ok={c.env_ok} label={`${c.env_name ?? "KPL_LIB_DIR"} path variable`}>{c.env_var ?? "not set"}</Row>
           {Object.entries(c.tables).map(([k, t]: any) => (
             <Row key={k} ok={t.missing.length === 0 && t.kpl.length > 0} label={`${{ sym: "Symbol", fp: "Footprint", block: "Design block" }[k as "sym"]} library table`}>
               {t.kpl.length} library entries{t.missing.length ? `, missing: ${t.missing.join(", ")}` : ""} · stock libs {t.stock.length ? (t.stock.every((e: any) => e.disabled) ? "disabled" : "enabled") : "none"}

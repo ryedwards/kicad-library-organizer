@@ -68,7 +68,7 @@ def kpl_libs(lib_root: Path | None = None) -> dict[str, list[tuple[str, str]]]:
 def status(cfg_dir: Path | None = None) -> dict:
     cfg_dir = Path(cfg_dir or config.kicad_config_dir())
     res = {"config_dir": str(cfg_dir), "exists": cfg_dir.exists(), "kicad_running": kicad_running(),
-           "env_var": None, "env_ok": False, "tables": {}, "backups": []}
+           "env_var": None, "env_name": config.ENV_VAR, "env_ok": False, "tables": {}, "backups": []}
     common = cfg_dir / "kicad_common.json"
     if common.exists():
         d = json.loads(common.read_text(encoding="utf-8"))
@@ -120,7 +120,7 @@ def _set_env(cfg_dir: Path, value: str | None) -> None:
 
 def _ours(e: dict) -> bool:
     """A library-table entry that points into the parts library (its path uses the library's env var)."""
-    return "${" + config.ENV_VAR + "}" in (e.get("uri") or "")
+    return any("${" + v + "}" in (e.get("uri") or "") for v in config.known_env_vars())
 
 
 def _write_table(cfg_dir: Path, key: str, libs: list[tuple[str, str]], kpl_only: bool | None) -> None:

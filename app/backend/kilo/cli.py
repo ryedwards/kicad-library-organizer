@@ -162,7 +162,8 @@ def cmd_seed(a):
     if not share:
         sys.exit("KiCad stock libraries not found")
     src = SymbolLib(share / "symbols" / "power.kicad_sym")
-    dst = SymbolLib(config.SYMBOLS_DIR / "KPL_Power.kicad_sym")
+    power = sorted(config.generic_libs())[0] if config.generic_libs() else f"{config.LIB_PREFIX}Power"
+    dst = SymbolLib(config.SYMBOLS_DIR / f"{power}.kicad_sym")
     have = set(dst.names())
     n = 0
     for name in src.names():
@@ -171,7 +172,7 @@ def cmd_seed(a):
         dst.add_symbol_text(src.symbol_text(name))
         n += 1
     dst.save()
-    print(f"KPL_Power: added {n} power symbols ({len(have) + n} total)")
+    print(f"{power}: added {n} power symbols ({len(have) + n} total)")
 
 
 def cmd_setup(a):
@@ -183,7 +184,7 @@ def cmd_setup(a):
         if kicad_setup.kicad_running():
             print("WARNING: KiCad is running - restart it after setup so it reloads the library tables.")
         r = kicad_setup.connect(cfg, kpl_only=a.kpl_only)
-    print(f"config: {r['config_dir']}\nbackup: {r.get('backup')}\nKPL_LIB_DIR: {r['env_var']}")
+    print(f"config: {r['config_dir']}\nbackup: {r.get('backup')}\n{config.ENV_VAR}: {r['env_var']}")
     for k, t in r["tables"].items():
         print(f"  {k:5} library entries: {len(t['kpl'])}  stock disabled: {all(e['disabled'] for e in t['stock'])}")
     print("connected" if r["connected"] else "NOT fully connected", "| library only" if r["kpl_only"] else "")
@@ -319,6 +320,44 @@ def cmd_tidy_fields(a):
     print(f"\n{verb} {r['changed']} of {r['parts']} parts." + ("" if a.apply else "  Run with --apply to write."))
 
 
+def cmd_passives(a):
+    from . import kicad_setup, parts
+    vals = (parts.series_values(a.series, parts.parse_value(a.range[0]), parts.parse_value(a.range[1]))
+            if a.series else [parts.parse_value(v) for v in a.values])
+    r = parts.generate_passives(a.kind.upper(), a.package, vals, not a.any)
+    for c in r["created"]:
+        print(f"  created {c['ipn']}  {c['mpn']}")
+    for s in r["skipped"]:
+        print(f"  skipped {s['value']:g}: {s['lcsc']} is already in the library")
+    for f in r["failed"]:
+        print(f"  failed  {f['value']:g}: {f['error']}")
+    try:
+        kicad_setup.sync()
+    except Exception:  # noqa: BLE001
+        pass
+    if r["failed"] and not r["created"]:
+        sys.exit(1)
+
+
+def cmd_new_library(a):
+    from . import config, newlib
+    try:
+        r = newlib.create(a.path, a.name, a.title, git=not a.no_git, ci=not a.no_ci, starter=a.starter)
+    except ValueError as e:
+        sys.exit(str(e))
+    print(f"New library {r['name']} at {r['path']}")
+    print(f"  KiCad libraries: {r['name']}_Resistors, {r['name']}_Capacitors, ...  path variable: ${{{r['env_var']}}}")
+    print(f"  power symbols: {'added' if r['power'] else 'skipped (KiCad not found)'}")
+    if r["starter"]:
+        print(f"  starter parts: {r['starter']['created']} created" + "".join(f"\n    {f}" for f in r["starter"]["failed"]))
+    print(f"  git: {r['git'] or 'not set up'}")
+    if a.use:
+        config.set_library(r["path"])
+        print("KiLO will use it from now on (restart KiLO if it's running).")
+    else:
+        print(f"Use it:  kilo library {r['path']}")
+
+
 def cmd_recategorize(a):
     from . import recategorize
     print(f"{a.ipn} -> {recategorize.apply(a.ipn, a.prefix.upper())}  (old IPN retired in merges.yaml)")
@@ -432,6 +471,23 @@ def main(argv=None):
     s.add_argument("--apply", action="store_true")
     s.add_argument("--force", action="store_true", help="also write ones whose pads no longer match the symbol")
     s.set_defaults(fn=cmd_regen_footprints)
+    s = sp.add_parser("new-library", help="start a new, empty parts library (folder, kpl.yaml, git, CI check)")
+    s.add_argument("path", help="the new folder (must be missing or empty)")
+    s.add_argument("name", help="short uppercase name; it prefixes the KiCad libraries (ACME -> ACME_Resistors)")
+    s.add_argument("--title", default="", help='a human name, e.g. "ACME parts library"')
+    s.add_argument("--starter", action="store_true", help="add common JLC Basic resistors and capacitors")
+    s.add_argument("--no-git", action="store_true")
+    s.add_argument("--no-ci", action="store_true", help="skip the GitHub Actions library-rules check")
+    s.add_argument("--use", action="store_true", help="switch KiLO to it")
+    s.set_defaults(fn=cmd_new_library)
+    s = sp.add_parser("passives", help="make resistor/capacitor parts: kilo passives RES 0402 10k 4.7k (or --series E24 10 1M)")
+    s.add_argument("kind", choices=["RES", "CAP", "res", "cap"])
+    s.add_argument("package", help="chip size, e.g. 0402")
+    s.add_argument("values", nargs="*", help="values like 10k, 4.7k, 100n, 1u")
+    s.add_argument("--series", help="E6/E12/E24/E96 with --range FROM TO")
+    s.add_argument("--range", nargs=2, default=["10", "1M"], metavar=("FROM", "TO"))
+    s.add_argument("--any", action="store_true", help="don't prefer JLC Basic parts")
+    s.set_defaults(fn=cmd_passives)
     s = sp.add_parser("recategorize", help="move a part to another category (new IPN; the old one resolves to it)")
     s.add_argument("ipn")
     s.add_argument("prefix", help="the category's IPN prefix, e.g. MCU")
@@ -462,7 +518,7 @@ def main(argv=None):
     s = sp.add_parser("shortcut", help="create Desktop + Start-menu shortcuts (Windows)")
     s.add_argument("--autostart", action="store_true", help="also start KiLO in the tray when you sign in")
     s.set_defaults(fn=cmd_shortcut)
-    s = sp.add_parser("seed", help="add generic power symbols to KPL_Power")
+    s = sp.add_parser("seed", help="add generic power symbols (KPL_Power or your library's own)")
     s.set_defaults(fn=cmd_seed)
     s = sp.add_parser("setup-kicad", help="connect KiLO to KiCad (env var + library tables)")
     s.add_argument("--library-only", "--kpl-only", dest="kpl_only", action="store_true",

@@ -18,7 +18,7 @@ if not LOCAL_SETTINGS.exists() and _OLD_LOCAL_SETTINGS.exists():
         LOCAL_SETTINGS = _OLD_LOCAL_SETTINGS
 DEFAULT_LIBRARY = "kpl-budget-library"
 # offered on first run ("Get the team library"); KILO_LIBRARY_URL overrides it
-DEFAULT_LIBRARY_URL = os.environ.get("KILO_LIBRARY_URL") or os.environ.get("KPL_LIBRARY_URL", "https://github.com/ryedwards/kpl-budget-library.git")
+DEFAULT_LIBRARY_URL = os.environ.get("KILO_LIBRARY_URL") or os.environ.get("KPL_LIBRARY_URL", "")
 
 
 def _find_library() -> Path:
@@ -137,10 +137,37 @@ PROJECTS_ROOT = Path(os.environ.get("KPL_PROJECTS_ROOT", REPO_ROOT.parent))
 
 SYMBOLS_DIR = LIB_DIR / "symbols"
 FOOTPRINTS_DIR = LIB_DIR / "footprints"
-MODELS_DIR = LIB_DIR / "3dmodels" / "KPL.3dshapes"
+
+
+def _lib_meta(root: Path) -> dict:
+    """The `library:` section of a library's kpl.yaml (name, env_var), without the rest of the config."""
+    try:
+        d = yaml.safe_load((root / "kpl.yaml").read_text(encoding="utf-8")) or {}
+        return d.get("library") or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+
+
+# A library names its own KiCad libraries: name "KPL" -> KPL_Resistors, ${KPL_LIB_DIR}, KPL.3dshapes, KPL_Ignore.
+# (Those names end up in every schematic that uses the parts, so they're fixed when the library is created.)
+_META = _lib_meta(LIB_DIR)
+LIB_NAME = str(_META.get("name") or "KPL")
+LIB_PREFIX = LIB_NAME + "_"
+ENV_VAR = str(_META.get("env_var") or f"{LIB_NAME}_LIB_DIR")
+MODELS_DIR = LIB_DIR / "3dmodels" / f"{LIB_NAME}.3dshapes"
 BLOCKS_DIR = LIB_DIR / "blocks"
-ENV_VAR = "KPL_LIB_DIR"
-MODEL_PREFIX = "${KPL_LIB_DIR}/3dmodels/KPL.3dshapes/"
+MODEL_PREFIX = "${" + ENV_VAR + "}/3dmodels/" + f"{LIB_NAME}.3dshapes/"
+IGNORE_FIELD = f"{LIB_NAME}_Ignore"
+
+
+def known_env_vars() -> set[str]:
+    """Path variables KiLO may have written into KiCad: this library's and recently used ones'.
+    KiCad entries using any of them are KiLO's (so switching libraries replaces them, not stacks them)."""
+    out = {ENV_VAR, "KPL_LIB_DIR"}
+    for r in _local().get("recent_libraries", []):
+        m = _lib_meta(Path(r))
+        out.add(str(m.get("env_var") or f"{m.get('name') or 'KPL'}_LIB_DIR"))
+    return out
 
 
 def _find_kicad_home() -> Path | None:

@@ -3,12 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, AlertTriangle, FolderOpen, Plug, MonitorSmartphone, X } from "lucide-react";
 import { api } from "../api";
 import { Button, Card, ErrorBox, cx } from "./ui";
-import { CloneLibrary, LibInfo, LibraryDialog, SwitchingNotice, kplPost, useSwitchLibrary } from "./LibrarySwitcher";
+import { CloneLibrary, LibInfo, LibraryDialog, NewLibrary, SwitchingNotice, kplPost, useSwitchLibrary } from "./LibrarySwitcher";
 
 export type SetupState = {
   library: LibInfo; default_library_url: string; clone_parent: string; git: boolean; git_lfs: boolean;
   kicad: { cli: boolean; version: string; config: boolean; connected: boolean; running?: boolean };
-  shortcuts: boolean | null; locked_by: string | null;
+  shortcuts: boolean | null; locked_by: string | null; kicad_names_taken?: string[];
 };
 
 export const useSetup = () => useQuery({ queryKey: ["setup"], queryFn: () => api.get<SetupState>("/api/setup") });
@@ -41,6 +41,7 @@ export function SetupChecklist({ onDismiss }: { onDismiss?: () => void }) {
   const qc = useQueryClient();
   const { data: s } = useSetup();
   const [pick, setPick] = useState(false);
+  const [how, setHow] = useState<"new" | "clone">("new");
   const { sw, waiting } = useSwitchLibrary(() => window.location.reload());
   const refresh = () => { qc.invalidateQueries({ queryKey: ["setup"] }); qc.invalidateQueries({ queryKey: ["kicad"] }); };
   const connect = useMutation({ mutationFn: () => api.post("/api/kicad/connect", { kpl_only: false }), onSuccess: refresh });
@@ -55,12 +56,18 @@ export function SetupChecklist({ onDismiss }: { onDismiss?: () => void }) {
           {lib.valid ? <span className="font-mono text-xs text-zinc-500">{lib.path}</span> : (
             <div className="space-y-3">
               <div className="text-zinc-500">
-                KiLO keeps its parts in a separate git repository. Clone your team's library (it goes into <code>{s.clone_parent}</code>),
-                or open one you already have.
+                KiLO keeps its parts in a library folder of their own, usually a git repository you share with your team.
               </div>
-              {s.git ? <CloneLibrary defaultUrl={s.default_library_url} onCloned={(l) => sw.mutate(l.path)} />
-                : <div className="text-amber-600">Install <a className="underline" href="https://git-scm.com/download/win" target="_blank" rel="noreferrer">Git for Windows</a> to clone the library, then reload this page.</div>}
-              <Button icon={<FolderOpen className="size-4" />} onClick={() => setPick(true)}>Use a library folder I already have…</Button>
+              <div className="flex flex-wrap gap-2">
+                {([["new", "Start a new library"], ["clone", "Clone my team's library"]] as const).map(([k, l]) => (
+                  <Button key={k} size="sm" variant={how === k ? "primary" : undefined} onClick={() => setHow(k)}>{l}</Button>))}
+                <Button size="sm" icon={<FolderOpen className="size-4" />} onClick={() => setPick(true)}>Open a folder I already have…</Button>
+              </div>
+              {how === "new" && <NewLibrary parent={s.clone_parent} taken={s.kicad_names_taken} onCreated={(l) => sw.mutate(l.path)} />}
+              {how === "clone" && (s.git ? <>
+                <div className="text-xs text-zinc-500">It goes into <code>{s.clone_parent}</code>.</div>
+                <CloneLibrary defaultUrl={s.default_library_url} onCloned={(l) => sw.mutate(l.path)} /></>
+                : <div className="text-amber-600">Install <a className="underline" href="https://git-scm.com/download/win" target="_blank" rel="noreferrer">Git for Windows</a> to clone the library, then reload this page.</div>)}
               <ErrorBox error={sw.error} />
             </div>
           )}

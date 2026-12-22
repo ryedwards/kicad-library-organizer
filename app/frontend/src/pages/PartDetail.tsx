@@ -12,7 +12,8 @@ import { FindFill } from "../components/FindFill";
 
 const FIELD_ORDER = ["Value", "MPN", "Manufacturer", "Description", "Specs", "Datasheet", "Package", "LCSC", "JLC_Type", "DigiKey_PN",
   "Mouser_PN", "Lifecycle", "RoHS", "Alt1_MPN", "Alt1_Manufacturer", "Source", "ki_keywords"];
-const READONLY = new Set(["Reference", "Footprint", "IPN", "ki_fp_filters", "KPL_Ignore"]);
+const READONLY = new Set(["Reference", "Footprint", "IPN", "ki_fp_filters"]);
+const isReadonly = (k: string) => READONLY.has(k) || k.endsWith("_Ignore");
 
 /** Ordered IPN list for prev/next: the filtered Parts table the user came from, else all parts. */
 export function usePartNav(ipn: string) {
@@ -51,8 +52,8 @@ function PartDetailView({ ipn }: { ipn: string }) {
     mutationFn: (override?: Record<string, string>) => {
       const next = override ? { ...fields, ...override } : fields;
       const diff: Record<string, string | null> = {};
-      for (const [k, v] of Object.entries(next)) if (p!.fields[k] !== v && !READONLY.has(k)) diff[k] = v;
-      for (const k of Object.keys(p!.fields)) if (!(k in next) && !READONLY.has(k)) diff[k] = null;
+      for (const [k, v] of Object.entries(next)) if (p!.fields[k] !== v && !isReadonly(k)) diff[k] = v;
+      for (const k of Object.keys(p!.fields)) if (!(k in next) && !isReadonly(k)) diff[k] = null;
       return api.put<Part>(`/api/parts/${enc(ipn)}/fields`, diff);
     },
     onSuccess: refresh,
@@ -102,7 +103,7 @@ function PartDetailView({ ipn }: { ipn: string }) {
   if (error || !p) return <Page title={ipn}><ErrorBox error={error ?? new Error("not found")} /></Page>;
 
   const dirty = JSON.stringify(fields) !== JSON.stringify(p.fields);
-  const keys = [...FIELD_ORDER.filter((k) => k in fields), ...Object.keys(fields).filter((k) => !FIELD_ORDER.includes(k) && !READONLY.has(k))];
+  const keys = [...FIELD_ORDER.filter((k) => k in fields), ...Object.keys(fields).filter((k) => !FIELD_ORDER.includes(k) && !isReadonly(k))];
   const modelFile = p.models.find((m) => m.exists && m.in_kpl)?.file;
 
   return (

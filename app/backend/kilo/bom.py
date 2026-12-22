@@ -6,7 +6,7 @@ import io
 import re
 from pathlib import Path
 
-from . import suppliers
+from . import config, suppliers
 from .fields import normalize
 from .kicad.sexpr import Doc, reindent
 from .kicad.symbols import SymbolLib, symbol_info
@@ -34,9 +34,9 @@ def audit(project: Project) -> dict:
         f = normalize(i.fields)
         status = "orphan"
         match = None
-        if libname.startswith("KPL_") and name in parts:
+        if libname.startswith(config.LIB_PREFIX) and name in parts:
             status, match = "kpl", parts[name]
-        elif libname.startswith("KPL_") and merge.resolve(name) in parts:
+        elif libname.startswith(config.LIB_PREFIX) and merge.resolve(name) in parts:
             status, match = "matchable", parts[merge.resolve(name)]  # merged away: re-link to the survivor
         else:
             m = by_mpn.get((f.get("MPN") or "").replace(" ", "").upper()) or by_lcsc.get(f.get("LCSC") or "~")

@@ -44,7 +44,7 @@ class Library:
         self.root = Path(root or config.LIB_DIR)
         self.symbols_dir = self.root / "symbols"
         self.fp_dir = self.root / "footprints"
-        self.models_dir = self.root / "3dmodels" / "KPL.3dshapes"
+        self.models_dir = self.root / "3dmodels" / f"{config.LIB_NAME}.3dshapes"
         self._lock = threading.RLock()
         self._sig: tuple | None = None
         self._parts: dict[str, Part] = {}
@@ -126,7 +126,7 @@ class Library:
             for mo in fpi.models:
                 resolved = config.expand_vars(mo.path)
                 models.append({"path": mo.path, "exists": Path(resolved).exists(),
-                               "file": Path(resolved).name, "in_kpl": mo.path.startswith("${KPL_LIB_DIR}"),
+                               "file": Path(resolved).name, "in_kpl": mo.path.startswith("${" + config.ENV_VAR + "}"),
                                "offset": mo.offset, "rotate": mo.rotate, "scale": mo.scale})
         return Part(
             ipn=info.name, lib=lib,

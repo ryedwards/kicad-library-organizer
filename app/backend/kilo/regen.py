@@ -90,4 +90,4 @@ def apply(ref: str, lcsc: str | None = None, force: bool = False) -> dict:
 
 
 def model_dir():
-    return config.LIB_DIR / "3dmodels" / "KPL.3dshapes"
+    return config.MODELS_DIR

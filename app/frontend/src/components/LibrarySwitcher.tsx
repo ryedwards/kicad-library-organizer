@@ -96,6 +96,49 @@ export function CloneLibrary({ defaultUrl, onCloned }: { defaultUrl?: string; on
   );
 }
 
+/** Start an empty library: name (the KiCad prefix), folder, optional starter passives and CI check. */
+export function NewLibrary({ parent, taken = [], onCreated }: { parent?: string; taken?: string[]; onCreated: (l: LibInfo) => void }) {
+  const [name, setName] = useState("");
+  const [title, setTitle] = useState("");
+  const [folder, setFolder] = useState("");
+  const [starter, setStarter] = useState(true);
+  const [ci, setCi] = useState(true);
+  const n = name.trim().toUpperCase();
+  const ok = /^[A-Z][A-Z0-9]{1,9}$/.test(n);
+  const clash = taken.includes(n);
+  const make = useMutation({
+    mutationFn: () => kplPost<LibInfo>("/api/library/new", { name: n, title, folder: folder.trim() || `${n.toLowerCase()}-library`, starter, ci }),
+    onSuccess: onCreated,
+  });
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
+        <Input placeholder="Name, e.g. ACME" value={name} maxLength={10} onChange={(e) => setName(e.target.value.toUpperCase())} />
+        <Input placeholder="Title (optional), e.g. ACME parts library" value={title} onChange={(e) => setTitle(e.target.value)} />
+      </div>
+      <div className="text-xs text-zinc-500">
+        The name prefixes everything in KiCad: <code>{ok ? n : "ACME"}_Resistors</code>, <code>{ok ? n : "ACME"}_Capacitors</code>,{" "}
+        <code>${"{"}{ok ? n : "ACME"}_LIB_DIR{"}"}</code>. Schematics store these names, so choose it once: short, uppercase, and unique to this library.
+      </div>
+      {clash && <div className="text-xs text-amber-600">KiCad already has libraries starting {n}_. Pick another name so they don't clash.</div>}
+      <Input placeholder={`Folder: ${ok ? n.toLowerCase() : "acme"}-library (next to KiLO, in ${parent ?? "its parent folder"}), or a full path`}
+        value={folder} onChange={(e) => setFolder(e.target.value)} />
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={starter} onChange={(e) => setStarter(e.target.checked)} />
+        <span>Add starter parts <span className="text-zinc-500">(11 common JLC Basic resistors and capacitors, 0402/0603, with KiCad's own symbols and footprints; needs KiCad and the internet, about a minute)</span></span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={ci} onChange={(e) => setCi(e.target.checked)} />
+        <span>Add the <b>Library rules</b> check for GitHub <span className="text-zinc-500">(pull requests that break a rule can't merge, once you make it required)</span></span>
+      </label>
+      <Button variant="primary" icon={<Library className="size-4" />} disabled={!ok || clash} loading={make.isPending} onClick={() => make.mutate()}>
+        {make.isPending ? (starter ? "Creating, adding starter parts…" : "Creating…") : "Create library"}
+      </Button>
+      <ErrorBox error={make.error} />
+    </div>
+  );
+}
+
 /** Pick another library folder; the server saves it, re-points KiCad and relaunches itself, then the page reloads. */
 export function LibraryDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
@@ -176,6 +219,10 @@ export function LibraryDialog({ onClose }: { onClose: () => void }) {
               <div className="mb-1 text-xs font-medium text-zinc-500">Clone from a git URL</div>
               <CloneLibrary onCloned={(l) => sw.mutate(l.path)} />
             </div>
+            <details>
+              <summary className="cursor-pointer text-xs font-medium text-zinc-500">Start a new library</summary>
+              <div className="mt-2"><NewLibrary onCreated={(l) => sw.mutate(l.path)} /></div>
+            </details>
             <ErrorBox error={sw.error || browse.error || forget.error} />
             <p className="text-xs text-zinc-500">
               A library is a folder (usually a git clone) with <code>symbols/</code>, <code>footprints/</code> and <code>3dmodels/</code>.

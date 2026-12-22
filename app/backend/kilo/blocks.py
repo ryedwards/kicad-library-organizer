@@ -42,7 +42,7 @@ def list_blocks() -> list[dict]:
                             refs.append(r)
                 except Exception:  # noqa: BLE001
                     pass
-            non_kpl = sorted(l for l in libids if l and not l.startswith("KPL_"))
+            non_kpl = sorted(l for l in libids if l and not l.startswith(config.LIB_PREFIX))
             out.append({"lib": lib.stem, "name": b.stem, "description": meta.get("description", ""),
                         "keywords": meta.get("keywords", ""), "symbols": len(refs), "non_kpl": non_kpl,
                         "has_schematic": sch.exists(), "has_pcb": (b / f"{b.stem}.kicad_pcb").exists()})
@@ -66,7 +66,8 @@ def block_svg(lib: str, name: str) -> str:
     return out.read_text(encoding="utf-8")
 
 
-def create_from_sheet(sch_path: str, name: str, description: str = "", keywords: str = "", lib: str = "KPL_Blocks") -> dict:
+def create_from_sheet(sch_path: str, name: str, description: str = "", keywords: str = "", lib: str = "") -> dict:
+    lib = lib or f"{config.LIB_PREFIX}Blocks"
     src = Path(sch_path)
     if not src.exists() or src.suffix != ".kicad_sch":
         raise FileNotFoundError(sch_path)

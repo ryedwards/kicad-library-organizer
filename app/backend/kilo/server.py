@@ -229,6 +229,34 @@ def library_clone(body: dict = Body(default={}), x_kilo: str | None = Header(def
     return {**info, "cloned": True}
 
 
+def _kicad_lib_names() -> list[str]:
+    """Library-name prefixes already in KiCad's tables (KPL from KPL_Resistors), so a new library avoids them."""
+    try:
+        st = kicad_setup.status()
+        names = {n for t in st.get("tables", {}).values() for n in t.get("other", [])}  # KiLO's own get replaced
+    except Exception:  # noqa: BLE001
+        names = set()
+    return sorted({n.split("_", 1)[0] for n in names if "_" in n})
+
+
+@app.post("/api/library/new")
+def library_new(body: dict = Body(...), x_kilo: str | None = Header(default=None)):
+    """Start a new, empty library (next to the app unless a full path is given), ready to switch to."""
+    _need_kilo_header(x_kilo)
+    from . import newlib
+    folder = str(body.get("folder") or "").strip().strip('"')
+    try:
+        name = newlib.check_name(str(body.get("name", "")))
+        dest = Path(folder) if folder and Path(folder).is_absolute() else config.REPO_ROOT.parent / (folder or f"{name.lower()}-library")
+        if not Path(folder).is_absolute() and folder and not re.fullmatch(r"[\w.-]+", folder):
+            raise ValueError(f"Not a usable folder name: {folder!r}")
+        r = newlib.create(dest, name, str(body.get("title", "")), git=True, ci=bool(body.get("ci", True)),
+                          starter=bool(body.get("starter", False)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {**config.library_info(r["path"]), "created": r}
+
+
 @app.get("/api/setup")
 def setup_status():
     """First-run checklist: library, git, KiCad, shortcuts."""
@@ -254,6 +282,7 @@ def setup_status():
         from . import tray
         shortcuts = tray.shortcuts_exist()
     return {"library": config.library_info(config.LIB_DIR), "default_library_url": config.DEFAULT_LIBRARY_URL,
+            "kicad_names_taken": _kicad_lib_names(),
             "clone_parent": str(config.REPO_ROOT.parent), "git": bool(git), "git_lfs": lfs, "kicad": kicad,
             "shortcuts": shortcuts, "locked_by": config.library_env_override()}
 
@@ -945,26 +974,9 @@ def passive_generate(body: dict = Body(...)):
         vals = parts.series_values(body["series"], parts.parse_value(body["from"]), parts.parse_value(body["to"]))
     else:
         vals = [parts.parse_value(v) for v in body.get("values", [])]
-    lib = get_library()
-    created, skipped, failed = [], [], []
-    for v in vals:
-        if v is None:
-            continue
-        try:
-            rows = parts.find_passive(kind, v, pkg, body.get("prefer_basic", True), limit=3)
-            if not rows:
-                failed.append({"value": v, "error": "no JLC part found"})
-                continue
-            row = rows[0]
-            if lib.find_by("LCSC", f"C{row['lcsc']}"):
-                skipped.append({"value": v, "lcsc": f"C{row['lcsc']}"})
-                continue
-            ipn = parts.create(parts.passive_spec(kind, row, pkg))
-            created.append({"value": v, "ipn": ipn, "mpn": row.get("mfr")})
-        except Exception as e:  # noqa: BLE001
-            failed.append({"value": v, "error": str(e)})
+    r = parts.generate_passives(kind, pkg, vals, body.get("prefer_basic", True))
     kicad_setup.sync()
-    return {"created": created, "skipped": skipped, "failed": failed}
+    return r
 
 
 # --------------------------------------------------------------------- KiCad
@@ -1325,7 +1337,7 @@ def where_used(ipn: str) -> list[dict]:
                 continue
             for i in insts:
                 name = merge.resolve(i.lib_id.partition(":")[2])
-                if i.lib_id.startswith("KPL_"):
+                if i.lib_id.startswith(config.LIB_PREFIX):
                     m.setdefault(name, {}).setdefault(pr.name, []).append(i.ref)
         _WU.update(t=time.time(), map=m)
     return [{"project": k, "refs": v} for k, v in _WU["map"].get(ipn, {}).items()]

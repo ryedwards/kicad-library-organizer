@@ -89,7 +89,7 @@ def adopt_models(text: str, project_dir: str | None, lib: Library) -> str:
     changed = False
     extra = {"KIPRJMOD": str(project_dir).replace("\\", "/")} if project_dir else {}
     for m in fp.info().models:
-        if m.path.startswith("${KPL_LIB_DIR}"):
+        if m.path.startswith("${" + config.ENV_VAR + "}"):
             models.append(m)
             continue
         src = Path(config.expand_vars(m.path, extra))
@@ -177,6 +177,30 @@ def find_passive(kind: str, value: float, package: str, prefer_basic: bool = Tru
         r |= {"stock": x.get("live_stock"), "is_basic": x["jlc_type"] == "Basic", "is_preferred": x["jlc_type"] == "Preferred"}
         out.append(r)
     return out
+
+
+def generate_passives(kind: str, package: str, values: list[float | None], prefer_basic: bool = True) -> dict:
+    """Make one atomic part per value: the best JLC part (Basic first) with KiCad's symbol and IPC footprint."""
+    from .library import get_library
+    lib = get_library()
+    created, skipped, failed = [], [], []
+    for v in values:
+        if v is None:
+            continue
+        try:
+            rows = find_passive(kind, v, package, prefer_basic, limit=3)
+            if not rows:
+                failed.append({"value": v, "error": "no JLC part found"})
+                continue
+            row = rows[0]
+            if lib.find_by("LCSC", f"C{row['lcsc']}"):
+                skipped.append({"value": v, "lcsc": f"C{row['lcsc']}"})
+                continue
+            ipn = create(passive_spec(kind, row, package))
+            created.append({"value": v, "ipn": ipn, "mpn": row.get("mfr")})
+        except Exception as e:  # noqa: BLE001
+            failed.append({"value": v, "error": str(e)})
+    return {"created": created, "skipped": skipped, "failed": failed}
 
 
 def _specs_line(params):
