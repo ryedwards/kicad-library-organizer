@@ -37,7 +37,8 @@ class Project:
 def find_projects(root: Path | None = None, max_depth: int = 3) -> list[Project]:
     root = Path(root or config.PROJECTS_ROOT)
     out = []
-    skip = {"node_modules", ".git", ".venv", "__pycache__", "kicad-library-manager"}
+    # the app's own folder holds no designs (also under its pre-rename name)
+    skip = {"node_modules", ".git", ".venv", "__pycache__", config.REPO_ROOT.name, "kicad-library-manager"}
 
     def walk(d: Path, depth: int):
         if depth > max_depth or d.name in skip:

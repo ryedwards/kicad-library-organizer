@@ -55,7 +55,7 @@ def info() -> dict:
     gh_user = ""
     if shutil.which("gh"):
         gh_user = _run(["gh", "api", "user", "--jq", ".login"], check=False, timeout=20).strip()
-    return {"repo": True, "branch": branch, "remote": remote, "upstream": up if "fatal" not in up else "",
+    return {"repo": True, "name": config.LIB_DIR.name, "branch": branch, "remote": remote, "upstream": up if "fatal" not in up else "",
             "ahead": ahead, "behind": behind, "has_commits": has_commits, "gh_user": gh_user,
             "branches": [b.strip("* ").strip() for b in git("branch", "--format=%(refname:short)", check=False).splitlines() if b.strip()]}
 

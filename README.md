@@ -29,7 +29,7 @@ kilo.cmd       Windows launcher (own window + system tray);  kilo.sh for macOS/L
 **Windows:** you need [Git for Windows](https://git-scm.com/download/win) and [KiCad 10](https://www.kicad.org/download/). Then:
 
 ```sh
-git clone https://github.com/ryedwards/kicad-library-manager.git
+git clone https://github.com/ryedwards/kicad-library-organizer.git
 ```
 
 and double-click **`kilo.cmd`** in the cloned folder. KiLO opens in its own window. That's it:

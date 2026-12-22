@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { GitCommit, Download, Upload, GitPullRequest, UserPlus, GitBranch, CloudUpload, ExternalLink } from "lucide-react";
@@ -15,7 +15,8 @@ export default function GitPage() {
   const [branch, setBranch] = useState("");
   const [prTitle, setPrTitle] = useState("");
   const [friend, setFriend] = useState("");
-  const [repoName, setRepoName] = useState("kicad-library-manager");
+  const [repoName, setRepoName] = useState("");
+  useEffect(() => { if (data?.info?.name && !repoName) setRepoName(data.info.name); }, [data?.info?.name]);
   const commit = useMutation({ mutationFn: () => api.post("/api/git/commit", { message: msg }), onSuccess: () => { setMsg(""); inval(); } });
   const pull = useMutation({ mutationFn: () => api.post<any>("/api/git/pull"), onSuccess: inval });
   const push = useMutation({ mutationFn: () => api.post<any>("/api/git/push"), onSuccess: inval });
