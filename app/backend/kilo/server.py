@@ -327,6 +327,19 @@ def update_fields(ipn: str, fields: dict = Body(...)):
     return part_detail(ipn)
 
 
+@app.post("/api/parts/{ipn}/crosscheck")
+def part_crosscheck(ipn: str):
+    """Fetch this part's LCSC / DigiKey / Mouser listings fresh and compare them (Re-check suppliers)."""
+    from . import crosscheck
+    lib = get_library()
+    p = lib.part(ipn)
+    if not p:
+        raise HTTPException(404, ipn)
+    r = crosscheck.refresh(p.category, p.fields)
+    lib.refresh(force=True)  # health reads the now-fresh cache
+    return {**part_detail(ipn), "crosscheck": r["listings"]}
+
+
 @app.put("/api/parts/{ipn}/ignore/{code}")
 def ignore_check(ipn: str, code: str, body: dict = Body(default={})):
     """Waive (ignore: true) or restore (false) one health check for this part, e.g. no_3d on a mounting hole."""

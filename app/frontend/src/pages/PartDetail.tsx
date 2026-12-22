@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Save, Trash2, RefreshCw, ExternalLink, Box, Wand2, Search, Plus, X, ChevronLeft, ChevronRight, Library, Upload } from "lucide-react";
-import { api, ApiError, enc, Part, SupplierPart, urls } from "../api";
+import { api, ApiError, enc, Issue, Part, SupplierPart, urls } from "../api";
 import { Page } from "../App";
 import { Badge, Button, Card, ErrorBox, Input, SevIcon, Spinner, SvgView, Tabs, cx } from "../components/ui";
 import { StepViewer } from "../components/StepViewer";
@@ -217,6 +217,7 @@ function PartDetailView({ ipn }: { ipn: string }) {
                         disabled={ignore.isPending} onClick={() => ignore.mutate({ code: i.code, on: true })}>ignore</button>}</div>
                       {i.hint && <div className="text-xs text-zinc-500">{i.hint}</div>}
                       {i.action === "courtyard" && <CourtyardFix p={p} onDone={refresh} />}
+                      {i.action === "crosscheck" && <CrossCheckFix p={p} issue={i} first={p.issues.find((x) => x.action === "crosscheck") === i} onDone={refresh} />}
                       {i.action === "merge" && i.group && <Link to={`/duplicates?ipns=${i.group.map(enc).join(",")}`} className="text-xs font-medium text-emerald-600 hover:underline">Resolve merge →</Link>}</div></li>
                 ))}
               </ul>
@@ -292,6 +293,36 @@ function FieldRow({ k, v, changed, onChange, onRemove }: { k: string; v: string;
         )}
       </div>
     </>
+  );
+}
+
+/** Supplier listings that don't match: re-fetch them, or record a second source as an approved alternate. */
+function CrossCheckFix({ p, issue, first, onDone }: { p: Part; issue: Issue; first: boolean; onDone: () => void }) {
+  const recheck = useMutation({ mutationFn: () => api.post(`/api/parts/${enc(p.ipn)}/crosscheck`), onSuccess: onDone });
+  const outOfSpec = p.issues.some((x) => x.code === "supplier_spec_mismatch" && x.supplier === issue.supplier);
+  const addAlt = useMutation({
+    mutationFn: () => {
+      let n = 1;
+      while ((p.fields[`Alt${n}_MPN`] ?? "").trim()) n++;
+      return api.put(`/api/parts/${enc(p.ipn)}/fields`, { [`Alt${n}_MPN`]: issue.mpn, [`Alt${n}_Manufacturer`]: issue.manufacturer ?? "" });
+    },
+    onSuccess: onDone,
+  });
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs">
+      {issue.code === "supplier_other_mpn" && issue.mpn && outOfSpec && (
+        <span className="text-zinc-500">It's out of spec too, so don't add it as an alternate: replace the {({ lcsc: "LCSC", digikey: "DigiKey", mouser: "Mouser" } as Record<string, string>)[issue.supplier ?? ""] ?? issue.supplier} number.</span>
+      )}
+      {issue.code === "supplier_other_mpn" && issue.mpn && !outOfSpec && (
+        <button className="font-medium text-emerald-600 hover:underline" disabled={addAlt.isPending}
+          title="It's an acceptable second source: record it as AltN_MPN / AltN_Manufacturer"
+          onClick={() => confirm(`Record ${issue.manufacturer ?? ""} ${issue.mpn} as an approved alternate for ${p.ipn}?`) && addAlt.mutate()}>
+          Add {issue.mpn} as an alternate</button>
+      )}
+      {first && <button className="font-medium text-emerald-600 hover:underline" disabled={recheck.isPending} onClick={() => recheck.mutate()}>
+        {recheck.isPending ? "checking suppliers…" : "Re-check suppliers"}</button>}
+      <ErrorBox error={recheck.error ?? addAlt.error} />
+    </div>
   );
 }
 

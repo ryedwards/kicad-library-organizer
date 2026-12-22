@@ -7,7 +7,7 @@ import { Badge, Card, ScoreRing, Spinner, Stat, cx } from "../components/ui";
 import { SetupCard } from "../components/Setup";
 
 const ISSUE_LABEL: Record<string, string> = {
-  no_3d: "No 3D model", "3d_missing_file": "3D file missing", "3d_external": "3D outside library", no_footprint: "No footprint",
+  no_3d: "No 3D model", supplier_spec_mismatch: "Supplier part out of spec", supplier_other_mpn: "Supplier sells another MPN", "3d_missing_file": "3D file missing", "3d_external": "3D outside library", no_footprint: "No footprint",
   footprint_external: "Footprint not in library", footprint_missing: "Footprint file missing", pin_pad_mismatch: "Pin/pad mismatch",
   pad_unconnected: "Pads without pins", no_courtyard: "No courtyard", no_fab: "No fab layer", missing_mpn: "Missing MPN",
   missing_manufacturer: "Missing manufacturer", missing_description: "Missing description", missing_datasheet: "Missing datasheet",

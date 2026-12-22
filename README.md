@@ -91,6 +91,14 @@ The backend is a FastAPI app (`app/backend/kilo/server.py`) served by uvicorn; t
 **This part doesn't need a 3D model** in the 3D panel. The waiver is saved in the part itself (a hidden
 `KPL_Ignore` field), so everyone using the library sees it, and **check again** undoes it.
 
+**Same part at every supplier?** A part's LCSC, DigiKey and Mouser numbers are often different
+manufacturer parts, and "10k" everywhere can still hide a 5% resistor or a 6.3 V capacitor. The health
+checks compare every listing with the LCSC part (plus any Tolerance / Voltage / Power / Dielectric fields):
+a different value or size, or a worse tolerance, voltage, power, dielectric, tempco or current rating,
+is an error. A listing that's a different MPN and not a recorded alternate is a warning, with one click to add
+it as an alternate. Checks read KiLO's supplier cache; **Re-check suppliers** on the part (or
+`kilo crosscheck --refresh`) fetches fresh listings.
+
 **Specs:** each part can carry its key ratings on one line, from LCSC's parameter table, e.g.
 `10kΩ 62.5mW 50V Thick Film Resistor ±100ppm/℃ ±1% -55℃~+155℃`. The parts search looks in every field,
 so `±0.1% 0603` or `C0G 50V` finds matching parts. New parts get Specs automatically; `kilo specs` fills it in for existing ones.
@@ -152,6 +160,7 @@ kilo shortcut [--autostart] Desktop + Start-menu shortcuts (Windows)
 kilo setup-kicad            connect to KiCad   (--library-only, --disconnect, --config-dir)
 kilo import [root]          harvest parts from KiCad projects into the Import Inbox
 kilo lint [--strict]        library rules check (the library repo's CI runs this on every PR; --changed-since REF)
+kilo crosscheck [IPN...]    flag supplier listings that don't meet the part's spec (--refresh to fetch fresh)
 kilo specs [IPN...]         fill the Specs field from LCSC (--apply; --category RES, --all, --overwrite)
 kilo tidy-fields            standardize part fields: supplier slots, legacy names, field order (--apply)
 kilo pick-passives          choose LCSC parts for generic resistors/capacitors, JLC Basic first (--apply)

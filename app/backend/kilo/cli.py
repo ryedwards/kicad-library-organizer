@@ -319,6 +319,26 @@ def cmd_tidy_fields(a):
     print(f"\n{verb} {r['changed']} of {r['parts']} parts." + ("" if a.apply else "  Run with --apply to write."))
 
 
+def cmd_crosscheck(a):
+    from concurrent.futures import ThreadPoolExecutor
+    from . import crosscheck
+    from .library import get_library
+    lib = get_library()
+    ps = [p for p in lib.parts() if (not a.ipn or p.ipn in a.ipn)
+          and sum(bool((p.fields.get(f) or "").strip()) for f in crosscheck.SUPPLIER_FIELD.values()) >= 2]
+    run = crosscheck.refresh if a.refresh else crosscheck.check
+    with ThreadPoolExecutor(6) as ex:
+        res = list(ex.map(lambda p: (p, run(p.category, p.fields)), ps))
+    n = 0
+    for p, r in res:
+        for _, sev, msg, _ in r["issues"]:
+            n += 1
+            print(f"{p.ipn:11} {sev:5} {msg}")
+    print(f"\n{n} findings in {len(ps)} parts listed at 2+ suppliers" + ("" if a.refresh else " (cached listings; --refresh to fetch)"))
+    if a.refresh:
+        lib.refresh(force=True)
+
+
 def cmd_specs(a):
     from . import specs
     cats = None if a.all else tuple(c.upper() for c in (a.category or specs.DISCRETES))
@@ -407,6 +427,10 @@ def main(argv=None):
     s.add_argument("--apply", action="store_true")
     s.add_argument("--force", action="store_true", help="also write ones whose pads no longer match the symbol")
     s.set_defaults(fn=cmd_regen_footprints)
+    s = sp.add_parser("crosscheck", help="flag parts whose LCSC / DigiKey / Mouser listings don't match (tolerance, voltage...)")
+    s.add_argument("ipn", nargs="*", help="only these parts")
+    s.add_argument("--refresh", action="store_true", help="fetch fresh listings from the suppliers (needs their API keys)")
+    s.set_defaults(fn=cmd_crosscheck)
     s = sp.add_parser("specs", help="fill the Specs field (key ratings on one line) from LCSC's parameters")
     s.add_argument("ipn", nargs="*", help="only these parts")
     s.add_argument("--category", action="append", help="e.g. RES (repeatable; default: the discretes)")

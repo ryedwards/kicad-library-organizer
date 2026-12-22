@@ -3,7 +3,7 @@
 The rule is the one you'd use by hand: search the value + size, keep the parts that really match the spec,
 take the one with the **most stock** (it's almost always the cheapest).
 
-- spec: value (exact), chip size, plus any Voltage (min) / Dielectric / Tolerance (max) / Power (min)
+- spec: value (exact), chip size, plus any Voltage (min) / Dielectric / Tolerance (max) / Power (min) / tempco (max)
   already on the part
 - only parts you can actually buy in small quantities count: DigiKey Cut Tape from qty 1 (marketplace and
   reel-only listings are skipped), Mouser minimum order <= 10
@@ -35,6 +35,7 @@ class Cand:
     dielectric: str = ""
     tol: float | None = None
     mw: float | None = None
+    tempco: float | None = None      # ppm/°C, resistors
     price: float | None = None
     url: str = ""
     description: str = ""
@@ -63,6 +64,11 @@ def _mw(s: str) -> float | None:
     return 1000 / float(m.group(1)) if m else None
 
 
+def _ppm(s: str) -> float | None:
+    m = re.search(r"(\d+(?:\.\d+)?)\s*ppm", s or "")
+    return float(m.group(1)) if m else None
+
+
 def _diel(s: str) -> str:
     m = re.search(r"\b(X[5-8][RSTPU]|C0G|NP0|COG|Y5V|Z5U|X7T|X6S)\b", s or "", re.I)
     return {"NP0": "C0G", "COG": "C0G"}.get(m.group(1).upper(), m.group(1).upper()) if m else ""
@@ -85,8 +91,11 @@ def fits(kind: str, c: Cand, value: float, size: str, need: dict) -> bool:
             return False
         if need.get("volts") and (c.volts or 0) < need["volts"]:
             return False
-    elif need.get("mw") and (c.mw or 0) < need["mw"] - 1e-6:
-        return False
+    else:
+        if need.get("mw") and (c.mw or 0) < need["mw"] - 1e-6:
+            return False
+        if need.get("tempco") and (c.tempco is None or c.tempco > need["tempco"] + 1e-9):
+            return False
     return True
 
 
@@ -133,6 +142,7 @@ def _dk_cand(p: dict) -> Cand | None:
                 stock=int(v.get("QuantityAvailableforPackageType") or 0), value=val, size=_size(prm.get("Package / Case", "")),
                 volts=_num(prm.get("Voltage - Rated", ""), "V"), dielectric=_diel(prm.get("Temperature Coefficient", "")),
                 tol=_tol(prm.get("Tolerance", "")), mw=_mw(prm.get("Power (Watts)", "")),
+                tempco=_ppm(prm.get("Temperature Coefficient", "")),
                 price=float(pricing[0]["UnitPrice"]) if pricing else None, url=p.get("ProductUrl") or "",
                 description=(p.get("Description") or {}).get("ProductDescription", ""))
 
@@ -237,8 +247,11 @@ def primary_spec(fields: dict, kind: str, value: float | None) -> dict:
                 need["volts"] = v
             if "dielectric" not in need and (d := _diel(prm.get("Temperature Coefficient", ""))):
                 need["dielectric"] = d
-        elif "mw" not in need and (w := _mw(prm.get("Power(Watts)", ""))):
-            need["mw"] = w
+        else:
+            if "mw" not in need and (w := _mw(prm.get("Power(Watts)", ""))):
+                need["mw"] = w
+            if "tempco" not in need and (t := _ppm(prm.get("Temperature Coefficient", ""))) and t <= 300:
+                need["tempco"] = t   # 0R jumpers list ±800 ppm: no real requirement
     if kind == "RES" and not value:
         need.pop("tol", None)          # 0R jumpers: tolerance is meaningless
     return need

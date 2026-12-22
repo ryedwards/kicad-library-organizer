@@ -103,6 +103,12 @@ FIX: dict[str, dict[str, str]] = {
     "no_supplier": {"hint": "Find & fill looks the MPN up at LCSC, DigiKey and Mouser.", "action": "fill"},
     "no_lcsc": {"hint": "Find & fill checks whether LCSC stocks it (needed for JLC assembly).", "action": "fill"},
     "lifecycle": {"hint": "Part is going away. Find a replacement and record it as Alt1_MPN, or swap the MPN."},
+    "supplier_spec_mismatch": {"hint": "Order from this supplier and you'd get a part that doesn't meet the spec. Pick a "
+                                       "matching part number there (the Distributors panel does it for resistors and "
+                                       "capacitors), or correct the number, then Re-check suppliers.", "action": "crosscheck"},
+    "supplier_other_mpn": {"hint": "Every supplier number should be the MPN or a recorded alternate, so a buyer knows what "
+                                   "they're getting. If it's an acceptable second source, add it as an alternate; if not, "
+                                   "replace the number.", "action": "crosscheck"},
     "duplicate_mpn": {"hint": "Two IPNs are the same physical part. Merge one into the other from the LCSC pick card."},
 }
 
@@ -206,6 +212,12 @@ def _evaluate(p: "Part", lib: "Library") -> None:
     lc = f.get("Lifecycle", "").lower()
     if any(w in lc for w in ("obsolete", "nrnd", "not recommended", "discontinued", "last time")):
         _issue(p, "lifecycle", "warn", "supplier", f"Lifecycle: {f['Lifecycle']}")
+
+    # ---- the same part at every supplier? (offline: from the supplier cache; "Re-check suppliers" refreshes it)
+    from .crosscheck import check as crosscheck
+    for code, sev, msg, extra in crosscheck(p.category, f)["issues"]:
+        _issue(p, code, sev, "supplier", msg)
+        p.issues[-1].update(extra)
 
 
 def missing_areas(p: "Part") -> dict[str, str]:
